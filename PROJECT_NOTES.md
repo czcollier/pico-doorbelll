@@ -9,10 +9,11 @@ Build a low-latency (<500ms) local wireless chime for a **wired Google Nest Door
 
 ## System Architecture (Two Raspberry Pi Pico W Nodes)
 
-Both nodes run the same MicroPython codebase (`main.py`), toggled via `striker = True` (Striker) or `striker = False` (Sensor). They communicate over local Wi-Fi (Google Nest WiFi) using **UDP on port `5005`** with payload `b"RING"`.
+Both nodes run the same MicroPython codebase (`main.py`), toggled via `striker = True` (Striker) or `striker = False` (Sensor). They communicate over local Wi-Fi (Google Nest WiFi) using **UDP on port `5005`**.
 
-- **Striker Static IP:** `192.168.86.175` (configured via DHCP static lease on Google Nest WiFi)
-- **Wi-Fi Power Management:** `wlan.config(pm = 0xa11140)` (disables CYW43 power-saving to keep latency low and avoid sleeping through UDP packets)
+- **Protocol:** Sensor sends `b"RING:<id>"` and retries up to 6× (80ms timeout per attempt, ~480ms worst-case latency) until Striker replies with `b"ACK:<id>"`. Striker deduplicates repeated `<id>` retries and also accepts bare `b"RING"` (case-insensitive, whitespace-trimmed) for manual `nc` testing.
+- **Striker Static IP:** `192.168.86.175` (configured via DHCP static lease on Google Nest WiFi; Striker binds to `0.0.0.0:5005` with `SO_REUSEADDR`)
+- **Wi-Fi Power Management:** `wlan.config(pm=0xa11140)` (called *after* `wlan.active(True)` to disable CYW43 power-saving and avoid sleeping through UDP packets); both nodes check `wlan.isconnected()` every 10s and reconnect automatically.
 - **Credentials:** Stored in gitignored `secrets.py` (see `secrets.py.example`); upload `secrets.py` alongside `main.py` to both Picos.
 
 ---
@@ -60,23 +61,32 @@ Listens on UDP port `5005` for `b"RING"` and pulses a linear push-pull solenoid 
   - **Adafruit PowerBoost 1000 (`#2030`)** stepping up to 5V (`VSYS` on Pico + solenoid supply)
   - **Bulk Decoupling Capacitor:** `1000µF` 16V low-ESR electrolytic (`16YXJ1000MT810X16`) across the 5V/GND rail near the solenoid to absorb inrush spikes.
 
-### Potential Upgrade: `TAU0730TM-14` Solenoid (12V, 40Ω)
-- **Specs:** 12V DC, 40Ω → `0.30A` (300mA), `3.6W`. Larger `0730` frame with a brass plunger tip on the non-spring end.
-- **Compatibility:** Existing MOSFET (`#355`), `1N4007` diode, and `1000µF / 16V` capacitor all handle 12V / 300mA safely.
-- **Power requirement:** Needs a dedicated 12V rail (e.g., a small 12V boost converter like Pololu `U3V12F12` or `MT3608` from the LiPo, or a 12V wall adapter + 12V→5V buck for the Pico). **Never connect 12V to Pico `VSYS` (max 5.5V)**—only share common `GND`.
+### Potential Solenoid Upgrades (Longer Reach & Stronger Strike)
+1. **`TAU0730TM-14` Solenoid (12V, 40Ω — already on hand):**
+   - **Specs:** 12V DC, 40Ω → `0.30A` (300mA), `3.6W`. Larger `0730` frame (~10mm stroke) with a brass plunger tip on the non-spring end.
+   - **Compatibility:** Existing MOSFET (`#355`), `1N4007` diode, and `1000µF / 16V` capacitor all handle 12V / 300mA safely.
+   - **Power requirement:** Needs a dedicated 12V rail fed from the LiPo (TP4056 `OUT+`/`OUT-`) so solenoid surges stay completely off the PowerBoost 1000:
+     - **Amazon adjustable option:** `MT3608` DC-DC step-up boost converter (`2V–24V` in). Dial to `12.0V` with a multimeter (e.g., Klein MM325 on 20V DC range) *before* connecting the 16V capacitor or solenoid, and lock the trimpot screw with nail polish/hot glue against door vibration. (Avoid `XL6009`—min input ~5V.)
+     - **Fixed 12V option (Pololu/DigiKey):** Pololu `U3V16F12` (1.6A cont / 2A peak in) or `U3V40F12` (3.5A cont / 9.5A peak in).
+   - **Safety:** **Never connect 12V to Pico `VSYS` (max 5.5V)**—only share common `GND`.
+2. **5V Drop-In Alternative: `Adafruit #3992` (Medium Push-Pull Solenoid — 5V/6V):**
+   - **Specs:** `27mm` body, `55.4mm` total shaft, `10mm` stroke, `6Ω` (~800mA at 5V). Runs directly off the existing PowerBoost 1000 with zero power-supply changes.
+3. **Mechanical & Timing Tips for 10mm-Stroke Solenoids:**
+   - Mount with a **~5–7mm gap** between the resting plunger tip and the bell so the plunger accelerates into its peak-force zone.
+   - Consider bumping `ring_chime()` pulse timing from `30ms` ON / `30ms` OFF to `45–60ms` ON / `60–80ms` OFF for heavier plungers.
 
 ---
 
 ## Development & Troubleshooting Notes
 
-- **IDE / Deployment:** VS Code with **MicroPico** extension. File must be named `main.py` in the Pico root filesystem to run automatically on cold boot.
+- **IDE / Deployment:** VS Code with **MicroPico** extension. Upload **both** `main.py` and `secrets.py` to the Pico root filesystem so `main.py` runs automatically on cold boot.
 - **UDP Testing from Linux:**
   ```bash
   echo -n "RING" | nc -u -w 1 192.168.86.175 5005
   ```
-  *(Note: `main.py` currently matches exact uppercase `b"RING"`.)*
+  *(Case-insensitive and whitespace-trimmed in `main.py`; replies with `ACK`.)*
 - **Past Issues Solved / Identified:**
-  1. **`OSError: [Errno 98] EADDRINUSE`:** Caused by re-running script in REPL without soft-resetting/closing the previous UDP socket.
+  1. **`OSError: [Errno 98] EADDRINUSE`:** Solved by setting `SO_REUSEADDR` and binding to `('0.0.0.0', PORT)` in `main.py`.
   2. **Google Nest WiFi UDP delivery:** Assigning a DHCP static IP reservation (`192.168.86.175`) resolved UDP routing issues.
-  3. **Striker lockup after 1–2 strikes:** Caused by solenoid inrush current tripping PowerBoost 1000 / browning out the Pico (mitigated by bulk 1000µF low-ESR capacitor, solid flyback diode placement, and clean high-current ground routing; do not power the solenoid through the Pico's micro-USB traces).
-  4. **~10% missed presses (current open item):** Likely caused by single fire-and-forget UDP packets without retry/ACK, 100ms sensor polling interacting with 60Hz AC zero-crossings, and lack of Wi-Fi reconnect handling in `main.py`.
+  3. **Striker lockup after 1–2 strikes:** Caused by solenoid inrush current tripping PowerBoost 1000 / browning out the Pico (mitigated by bulk `1000µF` low-ESR capacitor, solid flyback diode placement, and clean high-current ground routing; do not power the solenoid through the Pico's micro-USB traces).
+  4. **~10% missed presses (fixed in `main.py`):** Replaced single fire-and-forget UDP packet and 100ms polling with `RING:<id>` / `ACK:<id>` retries (6× @ 80ms), 5ms sensor polling with a 500ms HIGH reset window (bridging 8.3ms 60Hz AC zero-crossings), and periodic Wi-Fi reconnect checks. Requires flashing updated `main.py` + `secrets.py` to **both** Picos.
