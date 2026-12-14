@@ -1,6 +1,6 @@
 # Pico Doorbell — Project Notes & History
 
-> Distilled from the original 194-turn Gemini design & build chat ("Custom Doorbell Chime Project", May–Nov 2026) and follow-up work in this workspace.
+> Distilled from the original 194-turn Gemini design & build chat ("Custom Doorbell Chime Project", May–Nov 2026) and follow-up PCB design work in [`HARDWARE.md`](HARDWARE.md) and [`hardware/`](hardware/).
 
 ## Project Goal
 Build a low-latency (<500ms) local wireless chime for a **wired Google Nest Doorbell** (powered by a plug-in 24V AC transformer, with no existing house chime) that physically strikes an **antique 19th-century brass door-mounted twist bell** without modifying the antique gear mechanism.
@@ -30,12 +30,11 @@ Detects when the wired Google Nest Doorbell triggers the chime circuit and immed
 - **Load / Nest Compatibility:**
   - Google Nest wired doorbells continuously draw a small standby current through the chime circuit and sense load impedance when ringing.
   - Without a sufficient parallel load (simulating a mechanical chime coil), the Nest either holds the circuit closed for ~30 seconds or heats up small resistors/LEDs.
-  - **Setup:** Nest Chime Connector + **10W cement power resistor** wired in parallel with the sensor input, with Google Home chime setting set to **On / Mechanical** (or tested with Electronic).
-- **AC-to-DC Isolation Chain:**
-  1. **Bridge Rectifier:** Converts 24V AC to pulsed DC. Originally hand-soldered from 4 discrete diodes (later suspected failed); recommended replacement is a single packaged rectifier (`W10M`, `W04M`, or `DF10S`).
-  2. **Optocoupler Isolation Board:** `AOICRIE 1-Channel 24V Optocoupler Isolation Board` (or standard `4N35` / `PC817` with current-limiting resistor).
-     - Input side: Rectified DC from bridge rectifier.
-     - Output side: `VCC` to Pico `3V3(OUT)` (not `3V3_EN`), `GND` to Pico `GND`, output signal to `GPIO 15` (`SENSOR_PIN`). Pulls `GPIO 15` **LOW (`0`)** when the doorbell rings.
+  - **Setup:** Incoming `24V AC` (`J1`) + **Google Nest Chime Connector** (`J2`) + **onboard `30 Ω 10W` cement power resistor** (`R5`) all wired in parallel ahead of `BR1`, with Google Home chime setting set to **On / Mechanical** (or tested with Electronic).
+- **AC-to-DC Isolation Chain (Custom PCB in [`hardware/sensor/`](hardware/sensor/)):**
+  1. **Onboard Load & Bridge (`R5`, `BR1`):** Onboard `30 Ω 10W` cement resistor (`R5`) + packaged single-phase round through-hole bridge (`W10M` or `W04M`, 1.5A), replacing the earlier hand-soldered 4-diode bridge.
+  2. **Smoothing & Current Limiting:** `10µF 50V` filter cap (`C1`) + `22kΩ 1/2W` bleed (`R4`) + `2× 1.2kΩ 1/2W` series resistors (`R1`, `R2`) + `RING` LED (`D1`).
+  3. **Optocoupler (`U2`):** `PC817` in a `DIP-4` socket straddling a `5.0mm` copper-free galvanic isolation barrier (`5.92mm` pad-to-pad creepage), replacing the off-board `AOICRIE` module. Output side connects `3V3(OUT)` (`R3` `10kΩ` pull-up), `GND`, and `GPIO 15` (`SENSOR_PIN`, active-LOW). *(See [`HARDWARE.md`](HARDWARE.md) for BOM and smoke test.)*
 
 ### Sensor Notes & Known Quirks
 - Because full-wave rectified 60Hz AC drops to 0V 120 times/sec (every 8.3ms), the optocoupler output pulses briefly HIGH at zero-crossings unless smoothed or debounced in software.
@@ -55,25 +54,18 @@ Listens on UDP port `5005` for `b"RING"` and pulses a linear push-pull solenoid 
   - **Flyback Diode:** `1N4007` (1000V, 1A) wired in reverse bias across the solenoid terminals (cathode/stripe to `+`, anode to MOSFET Drain side) to clamp inductive kickback.
 - **Solenoid (Current):** 5V/3.7V mini push-pull linear solenoid (e.g., Adafruit Mini Push-Pull Solenoid / Uxcell JF-0730B). Mounted inside the bell at ~30° angle so the plunger strikes the inner edge without resting against the bell and muffling it.
   - Current strike pattern in `main.py`: `ring_chime(5)` — 5 pulses of 30ms ON / 30ms OFF, 0.5s pause, repeated twice.
-- **Power System (Battery):**
-  - `3.7V` LiPo battery
-  - `TP4056` USB-C 5V 1A LiPo charging module
-  - **Adafruit PowerBoost 1000 (`#2030`)** stepping up to 5V (`VSYS` on Pico + solenoid supply)
-  - **Bulk Decoupling Capacitor:** `1000µF` 16V low-ESR electrolytic (`16YXJ1000MT810X16`) across the 5V/GND rail near the solenoid to absorb inrush spikes.
+- **Power System (Wall-Powered USB-C, Custom PCB in [`hardware/striker/`](hardware/striker/)):**
+  - *Note:* The earlier `3.7V LiPo + TP4056 + PowerBoost 1000` battery subsystem was removed—if mains power fails, the Nest doorbell transformer and Wi-Fi router are also offline, so wall USB-C power simplifies the build and eliminates battery maintenance.
+  - **Input & Protection:** `5V 2A+` USB-C wall charger via an enclosure-mounted USB-C breakout (`5.1kΩ` CC resistors) → `5.08mm` terminal (`J1`) → `1N5822` reverse-polarity Schottky (`D2`) → `1N5819` OR-ing diode (`D1`) into Pico `VSYS` (`C2` `100µF` + `C4` `100nF` decoupling).
+  - **Dual 5V / 12V Solenoid Selection (`J2` + Optional `U2`):**
+    - `5V` mode (`J2` Pins `2–3`, `U2` socket empty): drives 5V mini solenoids or `Adafruit #3992` (`6Ω`, ~800mA at 5V).
+    - `12V` mode (`J2` Pins `1–2`, `Pololu U3V16F12` in `U2` socket): drives the on-hand `TAU0730TM-14` (`12V DC`, `40Ω`, `300mA`, `3.6W`, ~10mm stroke).
+  - **Bulk Decoupling Capacitor (`C1`):** `1000µF` 16V low-ESR electrolytic (`16YXJ1000MT810X16`) across `/V_SOL` and `GND` near the solenoid and MOSFET.
 
-### Potential Solenoid Upgrades (Longer Reach & Stronger Strike)
-1. **`TAU0730TM-14` Solenoid (12V, 40Ω — already on hand):**
-   - **Specs:** 12V DC, 40Ω → `0.30A` (300mA), `3.6W`. Larger `0730` frame (~10mm stroke) with a brass plunger tip on the non-spring end.
-   - **Compatibility:** Existing MOSFET (`#355`), `1N4007` diode, and `1000µF / 16V` capacitor all handle 12V / 300mA safely.
-   - **Power requirement:** Needs a dedicated 12V rail fed from the LiPo (TP4056 `OUT+`/`OUT-`) so solenoid surges stay completely off the PowerBoost 1000:
-     - **Amazon adjustable option:** `MT3608` DC-DC step-up boost converter (`2V–24V` in). Dial to `12.0V` with a multimeter (e.g., Klein MM325 on 20V DC range) *before* connecting the 16V capacitor or solenoid, and lock the trimpot screw with nail polish/hot glue against door vibration. (Avoid `XL6009`—min input ~5V.)
-     - **Fixed 12V option (Pololu/DigiKey):** Pololu `U3V16F12` (1.6A cont / 2A peak in) or `U3V40F12` (3.5A cont / 9.5A peak in).
-   - **Safety:** **Never connect 12V to Pico `VSYS` (max 5.5V)**—only share common `GND`.
-2. **5V Drop-In Alternative: `Adafruit #3992` (Medium Push-Pull Solenoid — 5V/6V):**
-   - **Specs:** `27mm` body, `55.4mm` total shaft, `10mm` stroke, `6Ω` (~800mA at 5V). Runs directly off the existing PowerBoost 1000 with zero power-supply changes.
-3. **Mechanical & Timing Tips for 10mm-Stroke Solenoids:**
-   - Mount with a **~5–7mm gap** between the resting plunger tip and the bell so the plunger accelerates into its peak-force zone.
-   - Consider bumping `ring_chime()` pulse timing from `30ms` ON / `30ms` OFF to `45–60ms` ON / `60–80ms` OFF for heavier plungers.
+### Mechanical & Timing Tips for 10mm-Stroke Solenoids
+- Mount with a **~5–7mm gap** between the resting plunger tip and the bell so the plunger accelerates into its peak-force zone.
+- Consider bumping `ring_chime()` pulse timing from `30ms` ON / `30ms` OFF to `45–60ms` ON / `60–80ms` OFF for heavier plungers (`TAU0730TM-14` or `Adafruit #3992`).
+- See [`HARDWARE.md`](HARDWARE.md) for full Striker/Sensor BOMs, PCBJam/JLCPCB fabrication steps, and smoke-test procedures.
 
 ---
 
