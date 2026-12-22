@@ -241,3 +241,60 @@ Set iron temperature to **`650 °F` (`345 °C`)** for leaded `63/37` solder (`70
    - Measure `GP15` (`U1` Pin `20` to `GND`): **`~3.28–3.32 V`** (idle HIGH).
    - Touch a `9V` battery briefly across `J1` (`24VAC IN` — polarity doesn't matter because of `BR1`; note `R5` `30 Ω` draws ~`300 mA` at `9V`, so keep the tap brief): confirm `D1` (`RING`) LED lights and `GP15` drops to **`< 0.25 V`** (active LOW).
 3. Disconnect the `9V` battery, wire the two white leads of the **Google Nest Chime Connector** into `J2` (`CHIME CONN`), wire incoming `24V AC` into `J1` (`24VAC IN`), and confirm a physical doorbell press triggers `D1` (`RING`) and fires the Striker.
+
+---
+
+## 6. 3D-Printed Enclosures (`hardware/*/enclosure/`)
+
+Parametric, support-free FDM enclosures generated deterministically with Build123d (`OpenCASCADE`) directly from the PCB coordinates in Section 1–2:
+
+- **Striker Enclosure (Floor-Sitting, Compact):** [`hardware/striker/enclosure/`](hardware/striker/enclosure/) — **`115.8 × 68.4 × 30.9 mm`** outer shell (`R = 2.5 mm` corner fillets, flat underside with 4× recessed `Ø8.5 × 0.5 mm` adhesive rubber-foot pockets under the corner columns, no external mounting tabs). Uses a flat, low-profile `4.4 mm` lid (`0.17%` overhang) with top-entry corner screws instead of long lid bosses.
+- **Sensor Enclosure (Basement Wall-Mount):** [`hardware/sensor/enclosure/`](hardware/sensor/enclosure/) — **`160.8 × 75.8 × 40.4 mm`** body (**`186.8 mm`** ear-to-ear), featuring an internal **Google Nest Chime Connector** puck cradle, `24V AC` drop-in U-slot with lid closing tongue and dual zip-tie strain-relief posts, an internal **HV/LV galvanic isolation baffle** aligned with the `5.0 mm` PCB barrier (notched over `U2` `PC817`), and generous convection airflow (`30 mm` headroom above PCB + top grille + lower side intake slots) around `R5` (`30 Ω 10W`).
+
+### 6.1 Generated Files & Print Orientations
+
+*(Generated `.step`, `.stl`, and `.3mf` files are gitignored; regenerate them deterministically using Section 6.4.)*
+
+| Node | Printable Files (`.step` / `.stl` / `.3mf`) | Print Orientation | Fit-Check & Assembly STEPs |
+| :--- | :--- | :--- | :--- |
+| **Striker** | `striker_base.*` | Upright on flat bottom (`Z = 0`) | `striker_enclosure_printable.step` (base + lid) |
+| **Striker** | `striker_lid_print.*` | Flipped top-down (`Z = 0`, 4.4 mm tall, 0.17% overhangs) | `striker_enclosure_assembly.step` (w/ PCB + jacks) |
+| **Sensor** | `sensor_base.*` | Upright on flat bottom (`Z = 0`) | `sensor_enclosure_printable.step` (base + lid) |
+| **Sensor** | `sensor_lid_print.*` | Flipped top-down (`Z = 0`, <0.2% overhangs) | `sensor_enclosure_assembly.step` (w/ PCB + puck) |
+
+### 6.2 Enclosure Hardware & Fastener BOM
+
+| Node | Item | Qty | Spec / Notes |
+| :--- | :--- | :---: | :--- |
+| **Striker** | PCB mounting screws | 4 | **`M3 × 6 mm`** self-tapping into base standoffs (`Ø2.75 mm` pilot bores) |
+| **Striker** | Lid screws | 4 | **`M3 × 12 mm`** SHCS/BHCS (top-entry through flat lid into corner base columns) |
+| **Striker** | USB-C bulkhead jack | 1 | Round waterproof pigtail (`Ø11.8 mm` teardrop panel bore for `11–13.5 mm` spec, `~14 mm` nut/flange, debossed `5V`) |
+| **Striker** | Solenoid barrel jack | 1 | **`DC-022B`** `5.5 × 2.1 mm` panel-mount jack (`Ø8.3 mm` teardrop bore, non-shorting, safe breakaway if cable snags, debossed `SOL`) |
+| **Striker** | Rubber feet | 4 | `Ø8 mm` adhesive pads seated in underside recesses |
+| **Sensor** | PCB mounting screws | 4 | **`M3 × 6 mm`** self-tapping into base standoffs (`Ø2.75 mm` pilot bores) |
+| **Sensor** | Lid screws | 4 | **`M3 × 12 mm`** SHCS/BHCS (top-entry into independent corner columns) |
+| **Sensor** | Wall-mount screws | 2 | **`#8`** wood/drywall screws (`Ø4.5 mm` mounting ear holes) |
+| **Sensor** | Cable tie | 1–2 | Small nylon zip-tie on internal `-X` strain-relief posts for incoming `24V AC` cable |
+
+> [!WARNING]
+> **USB-C Panel-Mount Bulkhead Wiring (`CC1`/`CC2`):** Because the specified round USB-C pigtail breaks out raw **Green (`CC1`)** and **Yellow (`CC2`)** conductors with no onboard pull-downs, a **USB-C to USB-C (PD) charger will output `0 V`** unless you wire a **`5.1 kΩ` resistor from Green (`CC1`) to `GND` (Black)** and a second **`5.1 kΩ` resistor from Yellow (`CC2`) to `GND` (Black)**. (With a legacy **USB-A to USB-C** charger/cable, `5 V` is present immediately without the resistors.) Leave White (`D-`) and Blue (`D+`) unconnected and insulated. Always verify `Red = +5V` and `Black = GND` with a multimeter before connecting to `J1`.
+
+### 6.3 Recommended FDM Print Settings
+
+- **Material:** **PETG, ABS, or ASA strongly recommended for Sensor** (continuous heat from `R5` `30 Ω 10W` ceramic resistor); PLA or PETG is fine for Striker. Never use conductive/carbon-filled or metal enclosures (blocks Pico W Wi-Fi).
+- **Nozzle / Layers / Infill:** `0.4 mm` nozzle, `0.20 mm` layer height, `3–4` perimeters (`1.2–1.6 mm` wall), `20%` gyroid infill, **no supports required**.
+- **Assembly Notes:**
+  - Start M3 self-tapping screws straight and turn gently to cut threads cleanly into the `Ø2.75 mm` bosses (avoid over-torquing).
+  - Both enclosures expose the Pico W micro-USB port on the `+Y` wall so `main.py` / `secrets.py` can be updated without opening the case.
+  - Viewing holes on the lids align directly with Striker `D4` (`5V_PWR`) and Sensor `D1` (`RING`).
+
+### 6.4 Regenerating Enclosure CAD Files
+
+```bash
+PYTHONSAFEPATH=1 /home/czcollier/.gemini/antigravity/plugin_data/cad/venv/bin/python \
+  hardware/striker/enclosure/generate_enclosure.py
+PYTHONSAFEPATH=1 /home/czcollier/.gemini/antigravity/plugin_data/cad/venv/bin/python \
+  hardware/sensor/enclosure/generate_enclosure.py
+```
+
+*(Note: `PYTHONSAFEPATH=1` prevents the repository's local `secrets.py` from shadowing Python's stdlib `secrets` module when importing `numpy`/`scipy`/`build123d`.)*
