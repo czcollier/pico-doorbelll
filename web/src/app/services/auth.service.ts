@@ -70,6 +70,10 @@ export class AuthService implements OnDestroy {
     this.authUnsub = null;
   }
 
+  clearAuthError(): void {
+    this.authError.set(null);
+  }
+
   async login(): Promise<void> {
     if (this.isSigningIn()) return;
     if (typeof window !== 'undefined' && window.location.hostname === '127.0.0.1') {
