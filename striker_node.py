@@ -30,11 +30,11 @@ def compute_strike_schedule(cfg):
     - Optional `spinDownStrikes` adds trailing slower strikes (+`spinDownIncMs`
       each) simulating releasing the thumb-turn spring.
     """
-    on_ms = max(10, min(120, int(cfg.get("pulseOnMs", 30))))
-    start_delay_ms = max(15, min(500, int(cfg.get("strikeDelayMs", 90))))
-    dec_ms = max(0, min(100, int(cfg.get("strikeDecMs", 12))))
-    min_delay_ms = max(15, min(300, int(cfg.get("minStrikeDelayMs", 25))))
-    strikes = max(1, min(15, int(cfg.get("strikesPerBurst", 5))))
+    on_ms = max(10, min(120, int(cfg.get("pulseOnMs", 50))))
+    start_delay_ms = max(15, min(500, int(cfg.get("strikeDelayMs", 50))))
+    dec_ms = max(0, min(100, int(cfg.get("strikeDecMs", 2))))
+    min_delay_ms = max(15, min(300, int(cfg.get("minStrikeDelayMs", 20))))
+    strikes = max(1, min(15, int(cfg.get("strikesPerBurst", 10))))
     spin_down = max(0, min(5, int(cfg.get("spinDownStrikes", 0))))
     spin_down_inc = max(0, min(150, int(cfg.get("spinDownIncMs", 20))))
 

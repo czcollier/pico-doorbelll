@@ -26,12 +26,12 @@ _NTP_SYNC_INTERVAL_MS = 6 * 3600 * 1000  # 6 hours
 
 
 DEFAULT_RUNTIME_CONFIG = {
-    # Striker rotary ringer chime parameters
-    "pulseOnMs": 30,
-    "strikeDelayMs": 90,
-    "strikeDecMs": 12,
-    "minStrikeDelayMs": 25,
-    "strikesPerBurst": 5,
+    # Striker rotary ringer chime parameters (defaults synced with bf4aa7e real-world tuning)
+    "pulseOnMs": 50,
+    "strikeDelayMs": 50,
+    "strikeDecMs": 2,
+    "minStrikeDelayMs": 20,
+    "strikesPerBurst": 10,
     "burstCount": 2,
     "burstPauseMs": 500,
     "spinDownStrikes": 0,
@@ -145,11 +145,11 @@ def sanitize_runtime_config(raw):
         return cfg
 
     # Solenoid pulse bounds protect the coil & MOSFET from accidental overheat
-    cfg["pulseOnMs"] = _clamp_int(raw.get("pulseOnMs", cfg["pulseOnMs"]), 10, 120, 30)
-    cfg["strikeDelayMs"] = _clamp_int(raw.get("strikeDelayMs", cfg["strikeDelayMs"]), 15, 500, 90)
-    cfg["strikeDecMs"] = _clamp_int(raw.get("strikeDecMs", cfg["strikeDecMs"]), 0, 100, 12)
-    cfg["minStrikeDelayMs"] = _clamp_int(raw.get("minStrikeDelayMs", cfg["minStrikeDelayMs"]), 15, 300, 25)
-    cfg["strikesPerBurst"] = _clamp_int(raw.get("strikesPerBurst", cfg["strikesPerBurst"]), 1, 15, 5)
+    cfg["pulseOnMs"] = _clamp_int(raw.get("pulseOnMs", cfg["pulseOnMs"]), 10, 120, 50)
+    cfg["strikeDelayMs"] = _clamp_int(raw.get("strikeDelayMs", cfg["strikeDelayMs"]), 15, 500, 50)
+    cfg["strikeDecMs"] = _clamp_int(raw.get("strikeDecMs", cfg["strikeDecMs"]), 0, 100, 2)
+    cfg["minStrikeDelayMs"] = _clamp_int(raw.get("minStrikeDelayMs", cfg["minStrikeDelayMs"]), 15, 300, 20)
+    cfg["strikesPerBurst"] = _clamp_int(raw.get("strikesPerBurst", cfg["strikesPerBurst"]), 1, 15, 10)
     cfg["burstCount"] = _clamp_int(raw.get("burstCount", cfg["burstCount"]), 1, 5, 2)
     cfg["burstPauseMs"] = _clamp_int(raw.get("burstPauseMs", cfg["burstPauseMs"]), 100, 3000, 500)
     cfg["spinDownStrikes"] = _clamp_int(raw.get("spinDownStrikes", cfg["spinDownStrikes"]), 0, 5, 0)

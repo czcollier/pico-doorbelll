@@ -51,11 +51,11 @@ export interface DoorbellConfig {
 }
 
 export const DEFAULT_DOORBELL_CONFIG: DoorbellConfig = {
-  pulseOnMs: 30,
-  strikeDelayMs: 90,
-  strikeDecMs: 12,
-  minStrikeDelayMs: 25,
-  strikesPerBurst: 5,
+  pulseOnMs: 50,
+  strikeDelayMs: 50,
+  strikeDecMs: 2,
+  minStrikeDelayMs: 20,
+  strikesPerBurst: 10,
   burstCount: 2,
   burstPauseMs: 500,
   spinDownStrikes: 0,
