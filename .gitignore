@@ -1,9 +1,29 @@
 __pycache__/
 *.py[cod]
+.venv/
 vscode_old/
 secrets.py
+wifi.json
+settings.json
+runtime_config.json
+cmd_state.json
+ota_state.json
+ota_manifest.json
+ota_pending
+ota_tried
+*.bak
+*.new
+lib/
 
 # Generated 3D enclosure CAD outputs (regenerated via hardware/*/enclosure/generate_enclosure.py)
 hardware/*/enclosure/*.step
 hardware/*/enclosure/*.stl
 hardware/*/enclosure/*.3mf
+
+# Angular / Firebase web console build artifacts
+web/node_modules/
+web/dist/
+web/.angular/
+.firebase/
+firebase-debug.log
+firestore-debug.log

@@ -1,0 +1,324 @@
+rules_version = '2';
+
+// =============================================================================
+// Assumed Data Model — pico-doorbell (Singleton Household Doorbell)
+// =============================================================================
+//
+// Collection: appConfig / Document: doorbellMeta (singleton)
+//   - strikerToken: string (required, 24..128 alphanumeric chars)
+//   - sensorToken: string (required, 24..128 alphanumeric chars, != strikerToken)
+//   - updatedAt: int (required, >= 0)
+//   - updatedBy: string (required, must match request.auth.token.email.lower())
+//
+// Collection: doorbellConfig / Document: {deviceToken}
+//   - pulseOnMs: int (10..120), strikeDelayMs: int (15..500), strikeDecMs: int (0..100),
+//     minStrikeDelayMs: int (15..300), strikesPerBurst: int (1..15), burstCount: int (1..5),
+//     burstPauseMs: int (100..3000), spinDownStrikes: int (0..5), spinDownIncMs: int (0..150),
+//     muted: bool, quietHoursEnabled: bool, quietStartHour: int (0..23), quietStartMinute: int (0..59),
+//     quietEndHour: int (0..23), quietEndMinute: int (0..59), utcOffsetMin: int (-720..840),
+//     strikerIp: string (1..45), udpPort: int (1024..65535), udpRetries: int (1..15),
+//     udpAckTimeoutMs: int (20..500), ringResetMs: int (100..5000), startupTestRing: bool,
+//     configPollIntervalMs: int (5000..300000), heartbeatIntervalMs: int (15000..600000),
+//     updatedAt: int (>= 0), updatedBy: string (== request.auth.token.email.lower())
+//
+// Collection: doorbellStatus / Document: {deviceToken}
+//   - role: 'striker' | 'sensor' (must match registered token role)
+//   - ip: string (0..45), ssid: string (0..64), rssi: int (-120..0), uptimeSec: int (>= 0),
+//     firmwareVersion: int (0..100000), ringCount: int (>= 0), lastRingAt: int (>= 0),
+//     lastAckOk: bool, lastAckLatencyMs: int (0..60000), lastCommandId: int (>= 0),
+//     muted: bool, quietActive: bool, ntpSynced: bool, updatedAt: int (>= 0)
+//
+// Collection: doorbellCommands / Document: {deviceToken}
+//   - commandId: int (>= 1), action: 'test_ring' | 'reboot' | 'start_portal',
+//     requestedAt: int (> 0), requestedBy: string (== request.auth.token.email.lower())
+//
+// Collection: ringEvents / Document: {eventId}
+//   - deviceToken: string (must match registered strikerToken or sensorToken),
+//     role: 'striker' | 'sensor', source: string (1..32), acked: bool,
+//     attempts: int (0..20), latencyMs: int (0..60000), suppressedReason: string (0..32),
+//     timestamp: int (>= 0)
+//
+// Collection: deviceFirmware / Document: {deviceToken}
+//   - ownerUid: string (1..128, matches request.auth.uid on create and update)
+//   - version: int (>= 1, strictly monotonic on update)
+//   - bundleSha256: string (64-char lowercase hex)
+//   - files: map (1..5 whitelisted .py modules, each { code: 1..131072, sha256: 64-hex })
+//   - updatedAt: int (> 0)
+//
+// =============================================================================
+// Access Matrix
+// =============================================================================
+// - appConfig/doorbellMeta: admin read/write only; devices cannot read directly
+// - doorbellConfig/{token}: admin read/write; registered Pico token get only
+// - doorbellStatus/{token}: admin read/delete; registered Pico token get/create/update (role-bound)
+// - doorbellCommands/{token}: admin read/write; registered Pico token get only
+// - ringEvents/{eventId}: admin read/delete; registered Pico token create only (append-only)
+// - deviceFirmware/{token}: admin read/write; registered Pico token get only
+// =============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isAuthenticated()
+        && request.auth.token.get('email_verified', false) == true;
+    }
+
+    function callerEmailLower() {
+      return request.auth.token.get('email', '').lower();
+    }
+
+    // Hardcoded household admin allowlist explicitly requested by project owner
+    function isAdmin() {
+      return isEmailVerified()
+        && request.auth.token.get('email', '') is string
+        && callerEmailLower() in [
+          'czcollier@gmail.com',
+          'collierdsc@gmail.com'
+        ];
+    }
+
+    function isValidDeviceToken(token) {
+      return token is string
+        && token.size() >= 24
+        && token.size() <= 128
+        && token.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isRegisteredStrikerToken(token) {
+      return isValidDeviceToken(token)
+        && exists(/databases/$(database)/documents/appConfig/doorbellMeta)
+        && get(/databases/$(database)/documents/appConfig/doorbellMeta).data.get('strikerToken', '') == token;
+    }
+
+    function isRegisteredSensorToken(token) {
+      return isValidDeviceToken(token)
+        && exists(/databases/$(database)/documents/appConfig/doorbellMeta)
+        && get(/databases/$(database)/documents/appConfig/doorbellMeta).data.get('sensorToken', '') == token;
+    }
+
+    function isRegisteredDeviceToken(token) {
+      return isRegisteredStrikerToken(token) || isRegisteredSensorToken(token);
+    }
+
+    function isValidDoorbellMeta(data) {
+      return data.keys().hasAll(['strikerToken', 'sensorToken', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['strikerToken', 'sensorToken', 'updatedAt', 'updatedBy'])
+        && isValidDeviceToken(data.strikerToken)
+        && isValidDeviceToken(data.sensorToken)
+        && data.strikerToken != data.sensorToken
+        && data.updatedAt is int && data.updatedAt >= 0
+        && data.updatedBy is string && data.updatedBy == callerEmailLower();
+    }
+
+    function isValidDoorbellConfig(data) {
+      return data.keys().hasAll([
+          'pulseOnMs', 'strikeDelayMs', 'strikeDecMs', 'minStrikeDelayMs',
+          'strikesPerBurst', 'burstCount', 'burstPauseMs', 'spinDownStrikes',
+          'spinDownIncMs', 'muted', 'quietHoursEnabled', 'quietStartHour',
+          'quietStartMinute', 'quietEndHour', 'quietEndMinute', 'utcOffsetMin',
+          'strikerIp', 'udpPort', 'udpRetries', 'udpAckTimeoutMs',
+          'ringResetMs', 'startupTestRing', 'configPollIntervalMs',
+          'heartbeatIntervalMs', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'pulseOnMs', 'strikeDelayMs', 'strikeDecMs', 'minStrikeDelayMs',
+          'strikesPerBurst', 'burstCount', 'burstPauseMs', 'spinDownStrikes',
+          'spinDownIncMs', 'muted', 'quietHoursEnabled', 'quietStartHour',
+          'quietStartMinute', 'quietEndHour', 'quietEndMinute', 'utcOffsetMin',
+          'strikerIp', 'udpPort', 'udpRetries', 'udpAckTimeoutMs',
+          'ringResetMs', 'startupTestRing', 'configPollIntervalMs',
+          'heartbeatIntervalMs', 'updatedAt', 'updatedBy'
+        ])
+        && data.pulseOnMs is int && data.pulseOnMs >= 10 && data.pulseOnMs <= 120
+        && data.strikeDelayMs is int && data.strikeDelayMs >= 15 && data.strikeDelayMs <= 500
+        && data.strikeDecMs is int && data.strikeDecMs >= 0 && data.strikeDecMs <= 100
+        && data.minStrikeDelayMs is int && data.minStrikeDelayMs >= 15 && data.minStrikeDelayMs <= 300
+        && data.strikesPerBurst is int && data.strikesPerBurst >= 1 && data.strikesPerBurst <= 15
+        && data.burstCount is int && data.burstCount >= 1 && data.burstCount <= 5
+        && data.burstPauseMs is int && data.burstPauseMs >= 100 && data.burstPauseMs <= 3000
+        && data.spinDownStrikes is int && data.spinDownStrikes >= 0 && data.spinDownStrikes <= 5
+        && data.spinDownIncMs is int && data.spinDownIncMs >= 0 && data.spinDownIncMs <= 150
+        && data.muted is bool
+        && data.quietHoursEnabled is bool
+        && data.quietStartHour is int && data.quietStartHour >= 0 && data.quietStartHour <= 23
+        && data.quietStartMinute is int && data.quietStartMinute >= 0 && data.quietStartMinute <= 59
+        && data.quietEndHour is int && data.quietEndHour >= 0 && data.quietEndHour <= 23
+        && data.quietEndMinute is int && data.quietEndMinute >= 0 && data.quietEndMinute <= 59
+        && data.utcOffsetMin is int && data.utcOffsetMin >= -720 && data.utcOffsetMin <= 840
+        && data.strikerIp is string && data.strikerIp.size() >= 1 && data.strikerIp.size() <= 45
+        && data.udpPort is int && data.udpPort >= 1024 && data.udpPort <= 65535
+        && data.udpRetries is int && data.udpRetries >= 1 && data.udpRetries <= 15
+        && data.udpAckTimeoutMs is int && data.udpAckTimeoutMs >= 20 && data.udpAckTimeoutMs <= 500
+        && data.ringResetMs is int && data.ringResetMs >= 100 && data.ringResetMs <= 5000
+        && data.startupTestRing is bool
+        && data.configPollIntervalMs is int && data.configPollIntervalMs >= 5000 && data.configPollIntervalMs <= 300000
+        && data.heartbeatIntervalMs is int && data.heartbeatIntervalMs >= 15000 && data.heartbeatIntervalMs <= 600000
+        && data.updatedAt is int && data.updatedAt >= 0
+        && data.updatedBy is string && data.updatedBy == callerEmailLower();
+    }
+
+    function isValidNodeStatus(data, token) {
+      return data.keys().hasAll([
+          'role', 'ip', 'ssid', 'rssi', 'uptimeSec', 'firmwareVersion',
+          'ringCount', 'lastRingAt', 'lastAckOk', 'lastAckLatencyMs',
+          'lastCommandId', 'muted', 'quietActive', 'ntpSynced', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'role', 'ip', 'ssid', 'rssi', 'uptimeSec', 'firmwareVersion',
+          'ringCount', 'lastRingAt', 'lastAckOk', 'lastAckLatencyMs',
+          'lastCommandId', 'muted', 'quietActive', 'ntpSynced', 'updatedAt'
+        ])
+        && (
+          (data.role == 'striker' && isRegisteredStrikerToken(token))
+          || (data.role == 'sensor' && isRegisteredSensorToken(token))
+        )
+        && data.ip is string && data.ip.size() <= 45
+        && data.ssid is string && data.ssid.size() <= 64
+        && data.rssi is int && data.rssi >= -120 && data.rssi <= 0
+        && data.uptimeSec is int && data.uptimeSec >= 0
+        && data.firmwareVersion is int && data.firmwareVersion >= 0 && data.firmwareVersion <= 100000
+        && data.ringCount is int && data.ringCount >= 0
+        && data.lastRingAt is int && data.lastRingAt >= 0
+        && data.lastAckOk is bool
+        && data.lastAckLatencyMs is int && data.lastAckLatencyMs >= 0 && data.lastAckLatencyMs <= 60000
+        && data.lastCommandId is int && data.lastCommandId >= 0
+        && data.muted is bool
+        && data.quietActive is bool
+        && data.ntpSynced is bool
+        && data.updatedAt is int && data.updatedAt >= 0;
+    }
+
+    function isValidDoorbellCommand(data) {
+      return data.keys().hasAll(['commandId', 'action', 'requestedAt', 'requestedBy'])
+        && data.keys().hasOnly(['commandId', 'action', 'requestedAt', 'requestedBy'])
+        && data.commandId is int && data.commandId >= 1
+        && data.action is string && data.action in ['test_ring', 'reboot', 'start_portal']
+        && data.requestedAt is int && data.requestedAt > 0
+        && data.requestedBy is string && data.requestedBy == callerEmailLower();
+    }
+
+    function isValidRingEvent(data) {
+      return data.keys().hasAll([
+          'deviceToken', 'role', 'source', 'acked', 'attempts',
+          'latencyMs', 'suppressedReason', 'timestamp'
+        ])
+        && data.keys().hasOnly([
+          'deviceToken', 'role', 'source', 'acked', 'attempts',
+          'latencyMs', 'suppressedReason', 'timestamp'
+        ])
+        && (
+          (data.role == 'striker' && isRegisteredStrikerToken(data.deviceToken))
+          || (data.role == 'sensor' && isRegisteredSensorToken(data.deviceToken))
+        )
+        && data.source is string && data.source.size() >= 1 && data.source.size() <= 32
+        && data.acked is bool
+        && data.attempts is int && data.attempts >= 0 && data.attempts <= 20
+        && data.latencyMs is int && data.latencyMs >= 0 && data.latencyMs <= 60000
+        && data.suppressedReason is string && data.suppressedReason.size() <= 32
+        && data.timestamp is int && data.timestamp >= 0;
+    }
+
+    function isValidFirmwareEntryIfPresent(files, fname) {
+      return !(fname in files)
+        || (
+          files[fname] is map
+          && files[fname].keys().hasAll(['code', 'sha256'])
+          && files[fname].keys().hasOnly(['code', 'sha256'])
+          && files[fname].code is string
+          && files[fname].code.size() >= 1
+          && files[fname].code.size() <= 131072
+          && files[fname].sha256 is string
+          && files[fname].sha256.matches('^[0-9a-f]{64}$')
+        );
+    }
+
+    function isValidFirmwareBundle(data) {
+      return data.keys().hasAll(['ownerUid', 'version', 'bundleSha256', 'files', 'updatedAt'])
+        && data.keys().hasOnly(['ownerUid', 'version', 'bundleSha256', 'files', 'updatedAt'])
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.version is int && data.version >= 1
+        && data.bundleSha256 is string && data.bundleSha256.matches('^[0-9a-f]{64}$')
+        && data.files is map
+        && data.files.size() >= 1
+        && data.files.size() <= 5
+        && data.files.keys().hasOnly([
+          'main.py',
+          'striker_node.py',
+          'sensor_node.py',
+          'cloud_sync.py',
+          'ota_multi.py'
+        ])
+        && isValidFirmwareEntryIfPresent(data.files, 'main.py')
+        && isValidFirmwareEntryIfPresent(data.files, 'striker_node.py')
+        && isValidFirmwareEntryIfPresent(data.files, 'sensor_node.py')
+        && isValidFirmwareEntryIfPresent(data.files, 'cloud_sync.py')
+        && isValidFirmwareEntryIfPresent(data.files, 'ota_multi.py')
+        && data.updatedAt is int && data.updatedAt > 0;
+    }
+
+    // Singleton metadata holding active Sensor & Striker device tokens
+    match /appConfig/doorbellMeta {
+      allow get: if isAdmin();
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidDoorbellMeta(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Live runtime config (readable by the registered Pico token, writable by admins only)
+    match /doorbellConfig/{deviceToken} {
+      allow get: if isAdmin() || isRegisteredDeviceToken(deviceToken);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidDeviceToken(deviceToken)
+        && isValidDoorbellConfig(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Live node heartbeats (written by the registered Pico matching its role token)
+    match /doorbellStatus/{deviceToken} {
+      allow get: if isAdmin() || isRegisteredDeviceToken(deviceToken);
+      allow list: if isAdmin();
+      allow create, update: if isRegisteredDeviceToken(deviceToken)
+        && isValidNodeStatus(request.resource.data, deviceToken);
+      allow delete: if isAdmin();
+    }
+
+    // One-shot remote commands (test_ring, reboot, start_portal)
+    match /doorbellCommands/{deviceToken} {
+      allow get: if isAdmin() || isRegisteredDeviceToken(deviceToken);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidDeviceToken(deviceToken)
+        && isValidDoorbellCommand(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Append-only ring history log
+    match /ringEvents/{eventId} {
+      allow get, list, delete: if isAdmin();
+      allow create: if isValidRingEvent(request.resource.data);
+      allow update: if false;
+    }
+
+    // Multi-file OTA firmware bundles (pico-wifi-ota capability token model)
+    match /deviceFirmware/{deviceToken} {
+      allow get: if isAdmin() || isRegisteredDeviceToken(deviceToken);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidDeviceToken(deviceToken)
+        && isValidFirmwareBundle(request.resource.data)
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if isAdmin()
+        && isValidDeviceToken(deviceToken)
+        && isValidFirmwareBundle(request.resource.data)
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.version > resource.data.version;
+      allow delete: if isAdmin();
+    }
+  }
+}

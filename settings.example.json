@@ -1,0 +1,8 @@
+{
+  "role": "striker",
+  "ap_ssid": "PicoDoorbell-Striker-Setup",
+  "setup_btn_pin": null,
+  "rgb_led_pin": null,
+  "rgb_led_order": "RGB",
+  "rgb_led_brightness": 0.25
+}

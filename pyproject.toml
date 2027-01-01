@@ -1,0 +1,17 @@
+[project]
+name = "pico-doorbell"
+version = "2.0.0"
+description = "Two-node Raspberry Pi Pico W wireless doorbell chime with captive portal, multi-file OTA, and Firebase admin console"
+requires-python = ">=3.10"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pico-wifi-ota",
+    "mpremote>=1.23.0",
+    "micropython-rp2-stubs>=1.23.0",
+    "pytest>=8.0.0",
+]
+
+[tool.uv.sources]
+pico-wifi-ota = { path = "../pico-wifi-ota", editable = true }

@@ -9,12 +9,14 @@ Build a low-latency (<500ms) local wireless chime for a **wired Google Nest Door
 
 ## System Architecture (Two Raspberry Pi Pico W Nodes)
 
-Both nodes run the same MicroPython codebase (`main.py`), toggled via `striker = True` (Striker) or `striker = False` (Sensor). They communicate over local Wi-Fi (Google Nest WiFi) using **UDP on port `5005`**.
+Both nodes share the modular MicroPython codebase (`main.py`, `striker_node.py`, `sensor_node.py`, `cloud_sync.py`, `ota_multi.py`, `boot.py`), configured per node via `settings.json` (`"role": "striker"` or `"sensor"`, see `settings.example.json`) and `wifi.json` (see `wifi.example.json`). Ring triggering remains 100% local LAN **UDP on port `5005`** (`< 500 ms` latency, works offline).
 
 - **Protocol:** Sensor sends `b"RING:<id>"` and retries up to 6× (80ms timeout per attempt, ~480ms worst-case latency) until Striker replies with `b"ACK:<id>"`. Striker deduplicates repeated `<id>` retries and also accepts bare `b"RING"` (case-insensitive, whitespace-trimmed) for manual `nc` testing.
-- **Striker Static IP:** `192.168.86.175` (configured via DHCP static lease on Google Nest WiFi; Striker binds to `0.0.0.0:5005` with `SO_REUSEADDR`)
-- **Wi-Fi Power Management:** `wlan.config(pm=0xa11140)` (called *after* `wlan.active(True)` to disable CYW43 power-saving and avoid sleeping through UDP packets); both nodes check `wlan.isconnected()` every 10s and reconnect automatically.
-- **Credentials:** Stored in gitignored `secrets.py` (see `secrets.py.example`); upload `secrets.py` alongside `main.py` to both Picos.
+- **Striker Static IP:** `192.168.86.175` (default; also live-tunable from the admin console via `doorbellConfig` and auto-syncable from Striker's reported LAN IP; Striker binds `0.0.0.0:5005` non-blockingly with `SO_REUSEADDR`).
+- **Wi-Fi Captive Portal & Status LED (`pico-wifi-ota`):** Uses `WifiManager` (multi-network up to 8 SSIDs, automatic `192.168.4.1` captive portal fallback on boot failure or remote admin command) and `StatusLED` (identical blink patterns to `pico-anemometer` and `spyder-fbv-bt`: 3× 400ms boot flash, solid OTA, 200ms portal/connecting, 300ms cloud error, 800ms offline, 60ms/5s healthy heartbeat). Calls `wlan.config(pm=0xa11140)` after Wi-Fi connect to prevent CYW43 sleep latency.
+- **Multi-File Firestore OTA (`ota_multi.py` + `boot.py`):** Supports atomic multi-file `.py` bundles (`main.py`, `striker_node.py`, `sensor_node.py`, `cloud_sync.py`, `ota_multi.py`) with per-file SHA-256 + `compile()` verification and full `ota_manifest.json` rollback on boot failure.
+- **Firebase Admin Console (`web/`):** Singleton Angular 20 + Tailwind CSS v4 + Firebase Hosting app restricted to allowlisted Google admins (`czcollier@gmail.com`, `collierdsc@gmail.com`) with live antique rotary chime tuning (`pulseOnMs`, `strikeDelayMs`, `strikeDecMs`, `minStrikeDelayMs`, optional spin-down coast), Quiet Hours (NTP-synced), Ring History, remote Test Ring / Reboot / Wi-Fi Portal commands, and multi-file OTA uploads.
+- **Deploy workflow:** `just build` stages compiled `pico_wifi_ota/*.mpy` into `lib/` without clobbering multi-file `boot.py`; `just deploy` pushes all firmware files + `lib/` via `mpremote`; `just test` runs desktop unit tests.
 
 ---
 

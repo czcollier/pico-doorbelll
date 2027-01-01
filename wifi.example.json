@@ -1,0 +1,15 @@
+{
+  "networks": [
+    {
+      "ssid": "YOUR_WIFI_SSID",
+      "password": "YOUR_WIFI_PASSWORD"
+    }
+  ],
+  "firebase_project_id": "pico-doorbell",
+  "firestore_database_id": "(default)",
+  "device_token": "PASTE_DEVICE_TOKEN_FROM_WEB_CONSOLE",
+  "config_poll_interval_ms": 15000,
+  "command_poll_interval_ms": 5000,
+  "ota_poll_interval_ms": 30000,
+  "heartbeat_interval_ms": 60000
+}
