@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --bg-app: #0e0d0b;
+  --bg-card: #171512;
+  --bg-elevated: #211e19;
+  --border-subtle: rgba(212, 162, 76, 0.16);
+  --border-strong: rgba(212, 162, 76, 0.36);
+  --text-primary: #f5f0e6;
+  --text-secondary: #a89f91;
+  --accent-brass: #d4a24c;
+  --accent-brass-bright: #ecc06c;
+}
+
+body {
+  margin: 0;
+  background: radial-gradient(circle at top, #1d1912 0%, var(--bg-app) 58%);
+  color: var(--text-primary);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+}
+
+.font-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+.console-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+}
+
+.console-card-elevated {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.btn-brass {
+  background: linear-gradient(180deg, var(--accent-brass-bright) 0%, var(--accent-brass) 100%);
+  color: #16120a;
+  font-weight: 800;
+  transition: filter 150ms ease, transform 120ms ease;
+}
+
+.btn-brass:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.btn-brass:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn-metal {
+  background: #25221d;
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.btn-metal:hover:not(:disabled) {
+  background: #2d2923;
+  border-color: var(--border-strong);
+}
+
+input[type='range'] {
+  accent-color: var(--accent-brass);
+}
