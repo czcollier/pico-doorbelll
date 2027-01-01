@@ -12,792 +12,938 @@ import {
 import { AuthService } from '../services/auth.service';
 import { DoorbellService } from '../services/doorbell.service';
 import { FirmwareOtaService, StagedFirmwareFile } from '../services/firmware-ota.service';
+import { ThemeService } from '../services/theme.service';
+
+type SettingsPanel = 'nodes' | 'chime' | 'quiet' | 'network' | 'history' | 'ota' | 'provisioning';
 
 @Component({
   selector: 'db-dashboard',
   imports: [CommonModule, FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="max-w-5xl mx-auto px-4 py-6 sm:px-6 pb-20 space-y-6">
-      <!-- Top Header -->
-      <header class="flex flex-wrap items-center justify-between gap-4">
-        <div class="flex items-center gap-3">
-          <div
-            class="h-11 w-11 rounded-xl flex items-center justify-center border border-amber-400/30 bg-amber-500/10 shrink-0"
-          >
-            <svg
-              width="22"
-              height="22"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="#ecc06c"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+    <!-- Persistent Top Nav (matching workout-timer / pw-config-portal shell) -->
+    <header class="app-top-nav sticky top-0 z-40">
+      <div class="max-w-3xl mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="settings-icon-badge w-8 h-8 rounded-lg flex items-center justify-center shrink-0">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
             </svg>
           </div>
-          <div>
-            <h1 class="text-xl sm:text-2xl font-black tracking-tight text-[#f5f0e6]">
-              Pico Doorbell Console
-            </h1>
-            <p class="text-xs text-[#a89f91]">
-              Signed in as <span class="font-mono text-[#f5f0e6]">{{ auth.user()?.email }}</span>
-            </p>
-          </div>
+          <span class="brand-wordmark text-xs sm:text-sm text-primary truncate">
+            PICO DOORBELL
+          </span>
         </div>
 
-        <div class="flex items-center gap-2.5 flex-wrap">
-          <button
-            type="button"
-            (click)="toggleMuteQuick()"
-            [disabled]="doorbell.saving()"
-            class="rounded-xl px-3.5 py-2 text-xs font-bold border transition-colors cursor-pointer"
-            [class.bg-red-500/15]="draft().muted"
-            [class.border-red-400/40]="draft().muted"
-            [class.text-red-200]="draft().muted"
-            [class.bg-emerald-500/10]="!draft().muted"
-            [class.border-emerald-400/30]="!draft().muted"
-            [class.text-emerald-200]="!draft().muted"
-          >
-            {{ draft().muted ? 'Bell Muted' : 'Bell Active' }}
-          </button>
-
+        <div class="flex items-center gap-2 shrink-0">
           <button
             type="button"
             (click)="doorbell.sendCommand('striker', 'test_ring')"
             [disabled]="doorbell.commandPending() !== null"
-            class="btn-brass rounded-xl px-4 py-2 text-xs cursor-pointer disabled:opacity-50"
+            class="btn-brand-cta px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer disabled:opacity-50"
           >
             Test Ring
           </button>
 
           <button
             type="button"
+            (click)="theme.toggle()"
+            [attr.aria-label]="theme.theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
+            class="btn-metal w-8 h-8 rounded-lg flex items-center justify-center text-secondary hover:text-accent cursor-pointer"
+          >
+            @if (theme.theme() === 'dark') {
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="5" />
+                <line x1="12" y1="1" x2="12" y2="3" />
+                <line x1="12" y1="21" x2="12" y2="23" />
+                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+                <line x1="1" y1="12" x2="3" y2="12" />
+                <line x1="21" y1="12" x2="23" y2="12" />
+                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+              </svg>
+            } @else {
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            }
+          </button>
+
+          <button
+            type="button"
             (click)="auth.logout()"
-            class="btn-metal rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer"
+            class="btn-metal px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
+            [title]="auth.user()?.email || 'Sign out'"
           >
             Sign Out
           </button>
         </div>
-      </header>
+      </div>
+    </header>
+
+    <main class="relative w-full max-w-3xl mx-auto px-3 py-5 sm:px-5 sm:py-6 pb-20">
+      <!-- Centered Settings-Style Header -->
+      <div class="mb-5 text-center space-y-2 animate-in">
+        <h1 class="text-lg sm:text-xl font-black text-primary tracking-tight">
+          Doorbell Settings &amp; Control
+        </h1>
+        <p class="text-xs text-secondary">
+          Antique brass striker tuning, 24V AC sensor diagnostics, quiet hours &amp; multi-file OTA
+        </p>
+
+        <div class="flex items-center justify-center gap-2 flex-wrap pt-1">
+          @for (node of nodeCards(); track node.role) {
+            <span
+              class="px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full border"
+              [class.status-pill-success]="node.online"
+              [class.status-pill-neutral]="!node.online"
+            >
+              {{ node.role }}: {{ node.online ? 'Online' : 'Offline' }}
+            </span>
+          }
+          <span
+            class="px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full border"
+            [class.status-pill-danger]="draft().muted"
+            [class.status-pill-success]="!draft().muted"
+          >
+            {{ draft().muted ? 'Bell Muted' : 'Bell Active' }}
+          </span>
+          @if (draft().quietHoursEnabled) {
+            <span class="status-pill-info px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full border">
+              Quiet {{ formatTimeInput(draft().quietStartHour, draft().quietStartMinute) }}–{{ formatTimeInput(draft().quietEndHour, draft().quietEndMinute) }}
+            </span>
+          }
+        </div>
+      </div>
 
       <!-- Feedback Banners -->
       @if (doorbell.error()) {
-        <div
-          role="alert"
-          class="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-xs text-red-200"
-        >
+        <div role="alert" class="settings-banner-danger mb-4 p-3 rounded-xl text-xs font-medium animate-in">
           {{ doorbell.error() }}
         </div>
       }
       @if (doorbell.notice()) {
-        <div
-          class="rounded-xl border border-amber-400/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-100"
-        >
+        <div class="settings-banner-success mb-4 p-3 rounded-xl text-xs font-medium animate-in">
           {{ doorbell.notice() }}
         </div>
       }
 
-      <!-- Node Health Cards -->
-      <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        @for (node of nodeCards(); track node.role) {
-          <div class="console-card rounded-2xl p-5 flex flex-col justify-between gap-4">
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <div class="flex items-center gap-2">
-                  <h2 class="text-base font-extrabold text-[#f5f0e6]">{{ node.title }}</h2>
-                  <span
-                    class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full border"
-                    [class.bg-emerald-500/15]="node.online"
-                    [class.border-emerald-400/40]="node.online"
-                    [class.text-emerald-200]="node.online"
-                    [class.bg-zinc-800]="!node.online"
-                    [class.border-zinc-700]="!node.online"
-                    [class.text-zinc-400]="!node.online"
-                  >
-                    {{ node.online ? 'Online' : 'Offline' }}
-                  </span>
-                  @if (node.status?.quietActive) {
-                    <span
-                      class="px-2 py-0.5 text-[10px] font-bold uppercase rounded-full border border-indigo-400/40 bg-indigo-500/15 text-indigo-200"
-                    >
-                      Quiet Hours
-                    </span>
-                  }
+      <div class="space-y-6 animate-in">
+        <!-- GROUP 1: HARDWARE & LIVE NODES -->
+        <section aria-label="Hardware and Live Nodes" class="space-y-2.5">
+          <p class="text-[11px] font-extrabold uppercase tracking-widest text-accent px-1">
+            Hardware &amp; Live Status
+          </p>
+
+          <!-- Panel: Nodes & Quick Actions -->
+          <div class="bg-card settings-card rounded-xl overflow-hidden" [class.settings-card--open]="isOpen('nodes')">
+            <button
+              type="button"
+              (click)="togglePanel('nodes')"
+              [attr.aria-expanded]="isOpen('nodes')"
+              class="settings-accordion-trigger w-full px-3.5 py-3 sm:px-4 sm:py-3.5 text-left flex items-center justify-between gap-3 select-none cursor-pointer"
+            >
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="settings-icon-badge p-2 rounded-xl shrink-0">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+                    <path d="M1.42 9a16 16 0 0 1 21.16 0" />
+                    <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+                    <circle cx="12" cy="20" r="1" fill="currentColor" />
+                  </svg>
                 </div>
-                <p class="text-xs text-[#a89f91] mt-0.5">{{ node.subtitle }}</p>
+                <div class="min-w-0">
+                  <h2 class="text-sm sm:text-[15px] font-extrabold text-primary tracking-tight leading-tight">
+                    Striker &amp; Sensor Nodes
+                  </h2>
+                  <p class="text-xs text-secondary truncate mt-0.5">
+                    Live LAN IPs, Wi-Fi RSSI, remote test strikes, reboot &amp; captive portal
+                  </p>
+                </div>
               </div>
-              <span class="font-mono text-[11px] text-amber-300/90 bg-amber-500/10 px-2 py-1 rounded-lg border border-amber-400/20">
-                FW v{{ node.status?.firmwareVersion ?? 0 }}
-              </span>
-            </div>
-
-            @if (node.status; as st) {
-              <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-                <div>
-                  <dt class="text-[#a89f91]">LAN IP</dt>
-                  <dd class="font-mono text-[#f5f0e6]">{{ st.ip || '—' }}</dd>
-                </div>
-                <div>
-                  <dt class="text-[#a89f91]">Wi-Fi / RSSI</dt>
-                  <dd class="font-mono text-[#f5f0e6]">
-                    {{ st.ssid || '—' }} ({{ st.rssi }} dBm)
-                  </dd>
-                </div>
-                <div>
-                  <dt class="text-[#a89f91]">Uptime / Rings</dt>
-                  <dd class="font-mono text-[#f5f0e6]">
-                    {{ formatUptime(st.uptimeSec) }} &bull; {{ st.ringCount }}
-                  </dd>
-                </div>
-                <div>
-                  <dt class="text-[#a89f91]">Last Heartbeat</dt>
-                  <dd class="font-mono text-[#f5f0e6]">{{ formatTime(st.updatedAt) }}</dd>
-                </div>
-              </dl>
-            } @else {
-              <p class="text-xs text-[#a89f91] italic">
-                Waiting for first heartbeat from this node. Flash firmware &amp; add its device
-                token via Provisioning below.
-              </p>
-            }
-
-            <div class="flex flex-wrap gap-2 pt-2 border-t border-white/5">
-              <button
-                type="button"
-                (click)="doorbell.sendCommand(node.role, 'test_ring')"
-                [disabled]="doorbell.commandPending() !== null"
-                class="btn-metal rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-50"
+              <svg
+                width="16"
+                height="16"
+                class="transition-transform duration-300 shrink-0"
+                [class.rotate-180]="isOpen('nodes')"
+                [class.text-accent]="isOpen('nodes')"
+                [class.text-secondary]="!isOpen('nodes')"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                aria-hidden="true"
               >
-                {{ node.role === 'striker' ? 'Strike Test' : 'Send UDP Test' }}
-              </button>
-              <button
-                type="button"
-                (click)="doorbell.sendCommand(node.role, 'start_portal')"
-                [disabled]="doorbell.commandPending() !== null"
-                class="btn-metal rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-50"
-              >
-                Wi-Fi Portal
-              </button>
-              <button
-                type="button"
-                (click)="doorbell.sendCommand(node.role, 'reboot')"
-                [disabled]="doorbell.commandPending() !== null"
-                class="btn-metal rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-50"
-              >
-                Reboot
-              </button>
-            </div>
-          </div>
-        }
-      </section>
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
 
-      <!-- Antique Rotary Chime Tuner -->
-      <section class="console-card rounded-2xl p-5 sm:p-6 space-y-5">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 class="text-base font-extrabold text-[#f5f0e6]">
-              Antique Rotary Chime Tuner
-            </h2>
-            <p class="text-xs text-[#a89f91] mt-0.5">
-              Tune solenoid pulse duration and handle spin-up acceleration live without reflashing.
-            </p>
-          </div>
-          <span class="font-mono text-xs text-amber-200 bg-amber-500/10 border border-amber-400/25 rounded-lg px-2.5 py-1">
-            Total chime: ~{{ totalChimeDurationMs() }} ms
-          </span>
-        </div>
+            @if (isOpen('nodes')) {
+              <div class="px-3.5 pb-4 pt-1 sm:px-4 space-y-2.5 border-t border-[var(--border-subtle)]">
+                @for (node of nodeCards(); track node.role) {
+                  <div class="settings-nested-row p-3.5 rounded-xl space-y-3">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                          <span class="text-sm font-extrabold text-primary">{{ node.title }}</span>
+                          <span
+                            class="px-2 py-0.5 text-[10px] font-bold uppercase rounded-full border"
+                            [class.status-pill-success]="node.online"
+                            [class.status-pill-neutral]="!node.online"
+                          >
+                            {{ node.online ? 'ONLINE' : 'OFFLINE' }}
+                          </span>
+                          <span class="status-pill-warning px-2 py-0.5 text-[10px] font-bold font-mono rounded-full border">
+                            FW v{{ node.status?.firmwareVersion ?? 0 }}
+                          </span>
+                          @if (node.status?.quietActive) {
+                            <span class="status-pill-info px-2 py-0.5 text-[10px] font-bold uppercase rounded-full border">
+                              QUIET
+                            </span>
+                          }
+                        </div>
+                        <p class="text-[11px] text-secondary mt-0.5">{{ node.subtitle }}</p>
+                      </div>
 
-        <!-- Live Strike Cadence Bar Visualizer -->
-        <div class="console-card-elevated rounded-xl p-3.5 space-y-2">
-          <div class="flex items-center justify-between text-[11px] text-[#a89f91]">
-            <span>Single Burst Cadence ({{ strikeSchedule().length }} strikes &times; {{ draft().burstCount }} bursts)</span>
-            <span class="font-mono">
-              {{ strikeSchedule()[0]?.offMs }}ms &rarr; {{ strikeSchedule()[strikeSchedule().length - 1]?.offMs }}ms gap
-            </span>
-          </div>
-          <div class="flex items-center gap-1 overflow-x-auto py-1">
-            @for (pulse of strikeSchedule(); track pulse.index; let last = $last) {
-              <div class="flex items-center gap-1 shrink-0">
-                <div
-                  class="h-7 rounded-md flex items-center justify-center text-[10px] font-mono font-bold text-[#141009] px-1.5"
-                  [class.bg-amber-400]="pulse.phase === 'spin-up'"
-                  [class.bg-amber-200]="pulse.phase === 'spin-down'"
-                  [style.min-width.px]="Math.max(24, pulse.onMs * 0.6)"
-                  [title]="'Strike #' + pulse.index + ': ' + pulse.onMs + ' ms ON'"
-                >
-                  {{ pulse.onMs }}
-                </div>
-                @if (!last) {
-                  <div
-                    class="h-2 rounded-full bg-white/15 flex items-center justify-center"
-                    [style.width.px]="Math.max(12, pulse.offMs * 0.45)"
-                    [title]="'Gap: ' + pulse.offMs + ' ms OFF'"
-                  ></div>
+                      <div class="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          (click)="doorbell.sendCommand(node.role, 'test_ring')"
+                          [disabled]="doorbell.commandPending() !== null"
+                          class="btn-primary-glow px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                        >
+                          {{ node.role === 'striker' ? 'Strike Test' : 'UDP Test' }}
+                        </button>
+                        <button
+                          type="button"
+                          (click)="doorbell.sendCommand(node.role, 'start_portal')"
+                          [disabled]="doorbell.commandPending() !== null"
+                          class="btn-metal px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                        >
+                          Wi-Fi Portal
+                        </button>
+                        <button
+                          type="button"
+                          (click)="doorbell.sendCommand(node.role, 'reboot')"
+                          [disabled]="doorbell.commandPending() !== null"
+                          class="btn-metal px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                        >
+                          Reboot
+                        </button>
+                      </div>
+                    </div>
+
+                    @if (node.status; as st) {
+                      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-[var(--border-subtle)] text-[11px]">
+                        <div>
+                          <div class="text-secondary uppercase tracking-wider text-[10px] font-bold">LAN IP</div>
+                          <div class="font-mono font-semibold text-primary mt-0.5">{{ st.ip || '—' }}</div>
+                        </div>
+                        <div>
+                          <div class="text-secondary uppercase tracking-wider text-[10px] font-bold">Wi-Fi / RSSI</div>
+                          <div class="font-mono font-semibold text-primary mt-0.5 truncate">{{ st.ssid || '—' }} ({{ st.rssi }} dBm)</div>
+                        </div>
+                        <div>
+                          <div class="text-secondary uppercase tracking-wider text-[10px] font-bold">Uptime / Rings</div>
+                          <div class="font-mono font-semibold text-primary mt-0.5">{{ formatUptime(st.uptimeSec) }} &bull; {{ st.ringCount }}</div>
+                        </div>
+                        <div>
+                          <div class="text-secondary uppercase tracking-wider text-[10px] font-bold">Heartbeat</div>
+                          <div class="font-mono font-semibold text-primary mt-0.5">{{ formatShortTime(st.updatedAt) }}</div>
+                        </div>
+                      </div>
+                    } @else {
+                      <p class="text-xs text-secondary italic pt-1">
+                        Awaiting first heartbeat — open Node Provisioning below to copy <code class="font-mono">wifi.json</code> onto this Pico W.
+                      </p>
+                    }
+                  </div>
                 }
               </div>
             }
           </div>
-        </div>
+        </section>
 
-        <!-- Sliders Grid -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          <label class="block space-y-1.5">
-            <div class="flex justify-between text-xs">
-              <span class="text-[#a89f91]">Pulse ON (Solenoid)</span>
-              <span class="font-mono text-[#f5f0e6]">{{ draft().pulseOnMs }} ms</span>
-            </div>
-            <input
-              type="range"
-              min="10"
-              max="100"
-              step="5"
-              [ngModel]="draft().pulseOnMs"
-              (ngModelChange)="patchDraft({ pulseOnMs: +$event })"
-              class="w-full"
-            />
-          </label>
+        <!-- GROUP 2: CHIME & SCHEDULE -->
+        <section aria-label="Chime and Schedule" class="space-y-2.5">
+          <p class="text-[11px] font-extrabold uppercase tracking-widest text-accent px-1">
+            Chime &amp; Schedule
+          </p>
 
-          <label class="block space-y-1.5">
-            <div class="flex justify-between text-xs">
-              <span class="text-[#a89f91]">Initial Strike Gap</span>
-              <span class="font-mono text-[#f5f0e6]">{{ draft().strikeDelayMs }} ms</span>
-            </div>
-            <input
-              type="range"
-              min="25"
-              max="250"
-              step="5"
-              [ngModel]="draft().strikeDelayMs"
-              (ngModelChange)="patchDraft({ strikeDelayMs: +$event })"
-              class="w-full"
-            />
-          </label>
-
-          <label class="block space-y-1.5">
-            <div class="flex justify-between text-xs">
-              <span class="text-[#a89f91]">Spin-Up Decrement / Strike</span>
-              <span class="font-mono text-[#f5f0e6]">-{{ draft().strikeDecMs }} ms</span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="40"
-              step="2"
-              [ngModel]="draft().strikeDecMs"
-              (ngModelChange)="patchDraft({ strikeDecMs: +$event })"
-              class="w-full"
-            />
-          </label>
-
-          <label class="block space-y-1.5">
-            <div class="flex justify-between text-xs">
-              <span class="text-[#a89f91]">Min Gap Floor</span>
-              <span class="font-mono text-[#f5f0e6]">{{ draft().minStrikeDelayMs }} ms</span>
-            </div>
-            <input
-              type="range"
-              min="15"
-              max="120"
-              step="5"
-              [ngModel]="draft().minStrikeDelayMs"
-              (ngModelChange)="patchDraft({ minStrikeDelayMs: +$event })"
-              class="w-full"
-            />
-          </label>
-
-          <label class="block space-y-1.5">
-            <div class="flex justify-between text-xs">
-              <span class="text-[#a89f91]">Strikes / Burst</span>
-              <span class="font-mono text-[#f5f0e6]">{{ draft().strikesPerBurst }}</span>
-            </div>
-            <input
-              type="range"
-              min="1"
-              max="12"
-              step="1"
-              [ngModel]="draft().strikesPerBurst"
-              (ngModelChange)="patchDraft({ strikesPerBurst: +$event })"
-              class="w-full"
-            />
-          </label>
-
-          <label class="block space-y-1.5">
-            <div class="flex justify-between text-xs">
-              <span class="text-[#a89f91]">Bursts / Ring</span>
-              <span class="font-mono text-[#f5f0e6]">{{ draft().burstCount }}</span>
-            </div>
-            <input
-              type="range"
-              min="1"
-              max="4"
-              step="1"
-              [ngModel]="draft().burstCount"
-              (ngModelChange)="patchDraft({ burstCount: +$event })"
-              class="w-full"
-            />
-          </label>
-
-          <label class="block space-y-1.5">
-            <div class="flex justify-between text-xs">
-              <span class="text-[#a89f91]">Pause Between Bursts</span>
-              <span class="font-mono text-[#f5f0e6]">{{ draft().burstPauseMs }} ms</span>
-            </div>
-            <input
-              type="range"
-              min="150"
-              max="1500"
-              step="50"
-              [ngModel]="draft().burstPauseMs"
-              (ngModelChange)="patchDraft({ burstPauseMs: +$event })"
-              class="w-full"
-            />
-          </label>
-
-          <label class="block space-y-1.5">
-            <div class="flex justify-between text-xs">
-              <span class="text-[#a89f91]">Spin-Down Coast Strikes</span>
-              <span class="font-mono text-[#f5f0e6]">{{ draft().spinDownStrikes }}</span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="4"
-              step="1"
-              [ngModel]="draft().spinDownStrikes"
-              (ngModelChange)="patchDraft({ spinDownStrikes: +$event })"
-              class="w-full"
-            />
-          </label>
-
-          <label class="block space-y-1.5">
-            <div class="flex justify-between text-xs">
-              <span class="text-[#a89f91]">Spin-Down Slowdown / Strike</span>
-              <span class="font-mono text-[#f5f0e6]">+{{ draft().spinDownIncMs }} ms</span>
-            </div>
-            <input
-              type="range"
-              min="5"
-              max="60"
-              step="5"
-              [ngModel]="draft().spinDownIncMs"
-              (ngModelChange)="patchDraft({ spinDownIncMs: +$event })"
-              class="w-full"
-            />
-          </label>
-        </div>
-
-        <div class="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-white/5">
-          <button
-            type="button"
-            (click)="resetDraftFromLive()"
-            class="btn-metal rounded-xl px-4 py-2 text-xs font-semibold cursor-pointer"
-          >
-            Discard Changes
-          </button>
-          <button
-            type="button"
-            (click)="saveAllConfig(false)"
-            [disabled]="doorbell.saving()"
-            class="btn-metal rounded-xl px-4 py-2 text-xs font-bold cursor-pointer disabled:opacity-50"
-          >
-            Save Config
-          </button>
-          <button
-            type="button"
-            (click)="saveAllConfig(true)"
-            [disabled]="doorbell.saving()"
-            class="btn-brass rounded-xl px-4 py-2 text-xs cursor-pointer disabled:opacity-50"
-          >
-            Save &amp; Test Strike
-          </button>
-        </div>
-      </section>
-
-      <!-- Quiet Hours + Sensor / LAN UDP Settings -->
-      <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <!-- Quiet Hours -->
-        <div class="console-card rounded-2xl p-5 space-y-4">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <h2 class="text-base font-extrabold text-[#f5f0e6]">Quiet Hours</h2>
-              <p class="text-xs text-[#a89f91]">
-                Suppress physical strikes overnight while still logging ring history.
-              </p>
-            </div>
-            <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
-              <input
-                type="checkbox"
-                [ngModel]="draft().quietHoursEnabled"
-                (ngModelChange)="patchDraft({ quietHoursEnabled: !!$event })"
-                class="h-4 w-4 accent-amber-400"
-              />
-              <span>Enabled</span>
-            </label>
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <label class="block text-xs space-y-1">
-              <span class="text-[#a89f91]">Start (Local)</span>
-              <input
-                type="time"
-                [ngModel]="formatTimeInput(draft().quietStartHour, draft().quietStartMinute)"
-                (ngModelChange)="setQuietTime('start', $event)"
-                class="w-full rounded-xl bg-[#211e19] border border-white/10 px-3 py-2 font-mono text-sm text-[#f5f0e6]"
-              />
-            </label>
-            <label class="block text-xs space-y-1">
-              <span class="text-[#a89f91]">End (Local)</span>
-              <input
-                type="time"
-                [ngModel]="formatTimeInput(draft().quietEndHour, draft().quietEndMinute)"
-                (ngModelChange)="setQuietTime('end', $event)"
-                class="w-full rounded-xl bg-[#211e19] border border-white/10 px-3 py-2 font-mono text-sm text-[#f5f0e6]"
-              />
-            </label>
-          </div>
-
-          <label class="block text-xs space-y-1">
-            <span class="text-[#a89f91]">Timezone Offset</span>
-            <select
-              [ngModel]="draft().utcOffsetMin"
-              (ngModelChange)="patchDraft({ utcOffsetMin: +$event })"
-              class="w-full rounded-xl bg-[#211e19] border border-white/10 px-3 py-2 text-xs text-[#f5f0e6]"
-            >
-              @for (tz of timezonePresets; track tz.label) {
-                <option [ngValue]="tz.offsetMin">{{ tz.label }}</option>
-              }
-            </select>
-          </label>
-        </div>
-
-        <!-- Sensor & Local UDP -->
-        <div class="console-card rounded-2xl p-5 space-y-4">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <h2 class="text-base font-extrabold text-[#f5f0e6]">Sensor &amp; LAN UDP</h2>
-              <p class="text-xs text-[#a89f91]">
-                Direct local LAN trigger path (&lt; 500 ms, works offline).
-              </p>
-            </div>
-            @if (doorbell.strikerStatus()?.ip; as liveIp) {
-              @if (liveIp !== draft().strikerIp) {
-                <button
-                  type="button"
-                  (click)="patchDraft({ strikerIp: liveIp })"
-                  class="btn-metal rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
-                >
-                  Use {{ liveIp }}
-                </button>
-              }
-            }
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <label class="block text-xs space-y-1 col-span-2 sm:col-span-1">
-              <span class="text-[#a89f91]">Striker LAN IP</span>
-              <input
-                type="text"
-                [ngModel]="draft().strikerIp"
-                (ngModelChange)="patchDraft({ strikerIp: $event })"
-                class="w-full rounded-xl bg-[#211e19] border border-white/10 px-3 py-2 font-mono text-xs text-[#f5f0e6]"
-              />
-            </label>
-            <label class="block text-xs space-y-1 col-span-2 sm:col-span-1">
-              <span class="text-[#a89f91]">UDP Port</span>
-              <input
-                type="number"
-                min="1024"
-                max="65535"
-                [ngModel]="draft().udpPort"
-                (ngModelChange)="patchDraft({ udpPort: +$event })"
-                class="w-full rounded-xl bg-[#211e19] border border-white/10 px-3 py-2 font-mono text-xs text-[#f5f0e6]"
-              />
-            </label>
-            <label class="block text-xs space-y-1">
-              <span class="text-[#a89f91]">UDP Retries</span>
-              <input
-                type="number"
-                min="1"
-                max="15"
-                [ngModel]="draft().udpRetries"
-                (ngModelChange)="patchDraft({ udpRetries: +$event })"
-                class="w-full rounded-xl bg-[#211e19] border border-white/10 px-3 py-2 font-mono text-xs text-[#f5f0e6]"
-              />
-            </label>
-            <label class="block text-xs space-y-1">
-              <span class="text-[#a89f91]">ACK Timeout (ms)</span>
-              <input
-                type="number"
-                min="20"
-                max="500"
-                [ngModel]="draft().udpAckTimeoutMs"
-                (ngModelChange)="patchDraft({ udpAckTimeoutMs: +$event })"
-                class="w-full rounded-xl bg-[#211e19] border border-white/10 px-3 py-2 font-mono text-xs text-[#f5f0e6]"
-              />
-            </label>
-            <label class="block text-xs space-y-1">
-              <span class="text-[#a89f91]">AC Zero-Cross Reset (ms)</span>
-              <input
-                type="number"
-                min="100"
-                max="5000"
-                [ngModel]="draft().ringResetMs"
-                (ngModelChange)="patchDraft({ ringResetMs: +$event })"
-                class="w-full rounded-xl bg-[#211e19] border border-white/10 px-3 py-2 font-mono text-xs text-[#f5f0e6]"
-              />
-            </label>
-            <label class="flex items-center gap-2 text-xs pt-5 cursor-pointer">
-              <input
-                type="checkbox"
-                [ngModel]="draft().startupTestRing"
-                (ngModelChange)="patchDraft({ startupTestRing: !!$event })"
-                class="h-4 w-4 accent-amber-400"
-              />
-              <span class="text-[#a89f91]">Ring once on sensor boot</span>
-            </label>
-          </div>
-        </div>
-      </section>
-
-      <!-- Ring History -->
-      <section class="console-card rounded-2xl p-5 space-y-4">
-        <div class="flex items-center justify-between gap-2">
-          <div>
-            <h2 class="text-base font-extrabold text-[#f5f0e6]">Ring History</h2>
-            <p class="text-xs text-[#a89f91]">
-              Most recent doorbell presses, remote tests, and quiet-hours suppressions.
-            </p>
-          </div>
-          @if (doorbell.ringEvents().length > 0) {
+          <!-- Panel: Antique Rotary Chime Tuner -->
+          <div class="bg-card settings-card rounded-xl overflow-hidden" [class.settings-card--open]="isOpen('chime')">
             <button
               type="button"
-              (click)="doorbell.clearRingHistory()"
-              class="btn-metal rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer"
+              (click)="togglePanel('chime')"
+              [attr.aria-expanded]="isOpen('chime')"
+              class="settings-accordion-trigger w-full px-3.5 py-3 sm:px-4 sm:py-3.5 text-left flex items-center justify-between gap-3 select-none cursor-pointer"
             >
-              Clear History
-            </button>
-          }
-        </div>
-
-        @if (doorbell.ringEvents().length === 0) {
-          <p class="text-xs text-[#a89f91] italic py-2">No ring events logged yet.</p>
-        } @else {
-          <div class="divide-y divide-white/5">
-            @for (ev of doorbell.ringEvents(); track ev.id) {
-              <div class="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div class="flex items-center gap-2.5">
-                  <span
-                    class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border"
-                    [class.bg-amber-500/15]="ev.source === 'doorbell'"
-                    [class.border-amber-400/35]="ev.source === 'doorbell'"
-                    [class.text-amber-200]="ev.source === 'doorbell'"
-                    [class.bg-sky-500/15]="ev.source === 'remote_test'"
-                    [class.border-sky-400/35]="ev.source === 'remote_test'"
-                    [class.text-sky-200]="ev.source === 'remote_test'"
-                    [class.bg-red-500/15]="!ev.acked"
-                    [class.border-red-400/35]="!ev.acked"
-                    [class.text-red-200]="!ev.acked"
-                  >
-                    {{ ev.source }}
-                  </span>
-                  <span class="font-mono text-[#f5f0e6]">{{ formatTime(ev.timestamp) }}</span>
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="settings-icon-badge p-2 rounded-xl shrink-0">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="4" y1="21" x2="4" y2="14" />
+                    <line x1="4" y1="10" x2="4" y2="3" />
+                    <line x1="12" y1="21" x2="12" y2="12" />
+                    <line x1="12" y1="8" x2="12" y2="3" />
+                    <line x1="20" y1="21" x2="20" y2="16" />
+                    <line x1="20" y1="12" x2="20" y2="3" />
+                    <line x1="1" y1="14" x2="7" y2="14" />
+                    <line x1="9" y1="8" x2="15" y2="8" />
+                    <line x1="17" y1="16" x2="23" y2="16" />
+                  </svg>
                 </div>
-                <div class="flex items-center gap-2 text-[11px] text-[#a89f91]">
-                  @if (ev.suppressedReason) {
-                    <span class="text-indigo-300 font-semibold">
-                      Suppressed ({{ ev.suppressedReason }})
-                    </span>
-                  } @else if (ev.acked) {
-                    <span class="text-emerald-300 font-semibold">Struck</span>
-                  } @else {
-                    <span class="text-red-300 font-semibold">
-                      No ACK ({{ ev.attempts }} attempts)
-                    </span>
-                  }
+                <div class="min-w-0">
+                  <h2 class="text-sm sm:text-[15px] font-extrabold text-primary tracking-tight leading-tight">
+                    Antique Rotary Chime Tuner
+                  </h2>
+                  <p class="text-xs text-secondary truncate mt-0.5">
+                    {{ draft().strikesPerBurst }} strikes &times; {{ draft().burstCount }} bursts &bull; {{ draft().pulseOnMs }}ms pulse &bull; -{{ draft().strikeDecMs }}ms spin-up
+                  </p>
                 </div>
               </div>
-            }
-          </div>
-        }
-      </section>
-
-      <!-- Multi-File Firmware OTA -->
-      <section class="console-card rounded-2xl p-5 space-y-4">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 class="text-base font-extrabold text-[#f5f0e6]">Multi-File Firmware OTA</h2>
-            <p class="text-xs text-[#a89f91]">
-              Upload one or more MicroPython modules (<code class="font-mono">main.py</code>,
-              <code class="font-mono">striker_node.py</code>,
-              <code class="font-mono">sensor_node.py</code>,
-              <code class="font-mono">cloud_sync.py</code>,
-              <code class="font-mono">ota_multi.py</code>). Verified by SHA-256 &amp; compile check
-              with automatic boot-guard rollback.
-            </p>
-          </div>
-          <div class="text-right font-mono text-[11px] text-[#a89f91] space-y-0.5">
-            <div>
-              Striker OTA:
-              <span class="text-[#f5f0e6]">
-                v{{ ota.strikerCurrent()?.version ?? 0 }}
-                ({{ ota.strikerCurrent()?.files?.length ?? 0 }} files)
-              </span>
-            </div>
-            <div>
-              Sensor OTA:
-              <span class="text-[#f5f0e6]">
-                v{{ ota.sensorCurrent()?.version ?? 0 }}
-                ({{ ota.sensorCurrent()?.files?.length ?? 0 }} files)
-              </span>
-            </div>
-          </div>
-        </div>
-
-        @if (ota.errorMessage()) {
-          <div
-            role="alert"
-            class="rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-200"
-          >
-            {{ ota.errorMessage() }}
-          </div>
-        }
-        @if (ota.statusMessage()) {
-          <div
-            class="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200"
-          >
-            {{ ota.statusMessage() }}
-          </div>
-        }
-
-        <div class="flex flex-wrap items-center gap-3">
-          <select
-            [ngModel]="otaTarget()"
-            (ngModelChange)="otaTarget.set($event)"
-            class="rounded-xl bg-[#211e19] border border-white/10 px-3 py-2 text-xs text-[#f5f0e6]"
-          >
-            <option value="both">Both Nodes (Striker + Sensor)</option>
-            <option value="striker">Striker Node Only</option>
-            <option value="sensor">Sensor Node Only</option>
-          </select>
-
-          <label
-            class="btn-metal rounded-xl px-4 py-2 text-xs font-bold cursor-pointer inline-flex items-center gap-2"
-          >
-            <span>Select .py Files</span>
-            <input
-              type="file"
-              accept=".py"
-              multiple
-              (change)="onOtaFilesSelected($event)"
-              class="hidden"
-            />
-          </label>
-
-          <button
-            type="button"
-            (click)="deployStagedOta()"
-            [disabled]="ota.uploading() || stagedOtaFiles().length === 0"
-            class="btn-brass rounded-xl px-4 py-2 text-xs cursor-pointer disabled:opacity-50"
-          >
-            {{ ota.uploading() ? 'Uploading…' : 'Push OTA Bundle' }}
-          </button>
-        </div>
-
-        @if (stagedOtaFiles().length > 0) {
-          <div class="console-card-elevated rounded-xl p-3 space-y-1.5 text-xs">
-            <div class="font-bold text-amber-200">
-              Staged Bundle ({{ stagedOtaFiles().length }} file(s))
-            </div>
-            @for (f of stagedOtaFiles(); track f.filename) {
-              <div class="flex items-center justify-between font-mono text-[11px] text-[#f5f0e6]">
-                <span>{{ f.filename }}</span>
-                <span class="text-[#a89f91]">
-                  {{ f.sizeBytes }} B &bull; {{ f.sha256.slice(0, 10) }}…
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="status-pill-warning px-2 py-0.5 text-[10px] font-mono font-bold rounded-full border hidden sm:inline">
+                  ~{{ totalChimeDurationMs() }}ms
                 </span>
+                <svg
+                  width="16"
+                  height="16"
+                  class="transition-transform duration-300 shrink-0"
+                  [class.rotate-180]="isOpen('chime')"
+                  [class.text-accent]="isOpen('chime')"
+                  [class.text-secondary]="!isOpen('chime')"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                  aria-hidden="true"
+                >
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
               </div>
-            }
-          </div>
-        }
-      </section>
+            </button>
 
-      <!-- Collapsible Node Provisioning / wifi.json Helper -->
-      <section class="console-card rounded-2xl overflow-hidden">
-        <button
-          type="button"
-          (click)="showProvisioning.set(!showProvisioning())"
-          class="w-full px-5 py-4 flex items-center justify-between text-left cursor-pointer"
-        >
-          <div>
-            <h2 class="text-sm font-extrabold text-[#f5f0e6]">
-              Node Provisioning &amp; Captive Portal Tokens
-            </h2>
-            <p class="text-xs text-[#a89f91]">
-              View or rotate device tokens and copy <code class="font-mono">wifi.json</code> /
-              <code class="font-mono">settings.json</code> for each Pico W.
-            </p>
-          </div>
-          <span class="text-xs font-bold text-amber-300">
-            {{ showProvisioning() ? 'Hide' : 'Show' }}
-          </span>
-        </button>
-
-        @if (showProvisioning() && doorbell.meta()) {
-          <div class="px-5 pb-5 pt-2 border-t border-white/5 grid grid-cols-1 md:grid-cols-2 gap-4">
-            @for (role of roles; track role) {
-              <div class="console-card-elevated rounded-xl p-4 space-y-3">
-                <div class="flex items-center justify-between">
-                  <h3 class="text-sm font-bold capitalize text-[#f5f0e6]">{{ role }} Node</h3>
+            @if (isOpen('chime')) {
+              <div class="px-3.5 pb-4 pt-3 sm:px-4 space-y-4 border-t border-[var(--border-subtle)]">
+                <!-- Mute Switch Row -->
+                <div class="settings-nested-row p-3 rounded-xl flex items-center justify-between gap-3">
+                  <div>
+                    <div class="text-xs sm:text-sm font-bold text-primary">Mute Physical Bell</div>
+                    <p class="text-[11px] text-secondary">
+                      Suppresses all incoming doorbell rings (Test Ring still fires for tuning).
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    (click)="doorbell.regenerateToken(role)"
-                    class="btn-metal rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+                    role="switch"
+                    [attr.aria-checked]="draft().muted"
+                    (click)="toggleMuteQuick()"
+                    [disabled]="doorbell.saving()"
+                    class="settings-switch"
                   >
-                    Rotate Token
+                    <span class="settings-switch-thumb"></span>
                   </button>
                 </div>
 
-                <div>
-                  <div class="flex items-center justify-between text-[11px] text-[#a89f91] mb-1">
-                    <span>wifi.json</span>
-                    <button
-                      type="button"
-                      (click)="copyText(doorbell.buildWifiJson(role), role + ' wifi.json')"
-                      class="text-amber-300 hover:underline cursor-pointer"
-                    >
-                      Copy
-                    </button>
+                <!-- Live Rotary Cadence Visualizer -->
+                <div class="glass-accent-panel rounded-xl p-3.5 space-y-2">
+                  <div class="flex items-center justify-between text-[11px] text-secondary">
+                    <span class="font-semibold text-primary">
+                      Burst Cadence ({{ strikeSchedule().length }} strikes &times; {{ draft().burstCount }})
+                    </span>
+                    <span class="font-mono text-accent font-bold">
+                      {{ strikeSchedule()[0]?.offMs }}ms &rarr; {{ strikeSchedule()[strikeSchedule().length - 1]?.offMs }}ms gap
+                    </span>
                   </div>
-                  <pre
-                    class="rounded-lg bg-black/40 p-2.5 text-[10px] font-mono text-[#e7e0d2] overflow-x-auto"
-                  >{{ doorbell.buildWifiJson(role) }}</pre>
+                  <div class="flex items-center gap-1 overflow-x-auto py-1">
+                    @for (pulse of strikeSchedule(); track pulse.index; let last = $last) {
+                      <div class="flex items-center gap-1 shrink-0">
+                        <div
+                          class="h-7 rounded-md flex items-center justify-center text-[10px] font-mono font-extrabold text-[#090c12] px-1.5 shadow-sm"
+                          [style.background]="pulse.phase === 'spin-up' ? 'linear-gradient(135deg, #fde047, #eab308)' : 'linear-gradient(135deg, #fef08a, #facc15)'"
+                          [style.min-width.px]="Math.max(24, pulse.onMs * 0.55)"
+                          [title]="'Strike #' + pulse.index + ': ' + pulse.onMs + 'ms ON'"
+                        >
+                          {{ pulse.onMs }}
+                        </div>
+                        @if (!last) {
+                          <div
+                            class="h-1.5 rounded-full bg-current opacity-20"
+                            [style.width.px]="Math.max(10, pulse.offMs * 0.45)"
+                            [title]="'Gap: ' + pulse.offMs + 'ms OFF'"
+                          ></div>
+                        }
+                      </div>
+                    }
+                  </div>
                 </div>
 
-                <div>
-                  <div class="flex items-center justify-between text-[11px] text-[#a89f91] mb-1">
-                    <span>settings.json</span>
-                    <button
-                      type="button"
-                      (click)="copyText(doorbell.buildSettingsJson(role), role + ' settings.json')"
-                      class="text-amber-300 hover:underline cursor-pointer"
-                    >
-                      Copy
-                    </button>
-                  </div>
-                  <pre
-                    class="rounded-lg bg-black/40 p-2.5 text-[10px] font-mono text-[#e7e0d2] overflow-x-auto"
-                  >{{ doorbell.buildSettingsJson(role) }}</pre>
+                <!-- Sliders -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <label class="settings-nested-row p-3 rounded-xl block space-y-2">
+                    <div class="flex justify-between text-xs">
+                      <span class="font-semibold text-secondary">Pulse ON (Solenoid)</span>
+                      <span class="font-mono font-bold text-primary">{{ draft().pulseOnMs }} ms</span>
+                    </div>
+                    <input type="range" min="10" max="100" step="2" [ngModel]="draft().pulseOnMs" (ngModelChange)="patchDraft({ pulseOnMs: +$event })" class="settings-range" />
+                  </label>
+
+                  <label class="settings-nested-row p-3 rounded-xl block space-y-2">
+                    <div class="flex justify-between text-xs">
+                      <span class="font-semibold text-secondary">Initial Strike Gap</span>
+                      <span class="font-mono font-bold text-primary">{{ draft().strikeDelayMs }} ms</span>
+                    </div>
+                    <input type="range" min="20" max="200" step="2" [ngModel]="draft().strikeDelayMs" (ngModelChange)="patchDraft({ strikeDelayMs: +$event })" class="settings-range" />
+                  </label>
+
+                  <label class="settings-nested-row p-3 rounded-xl block space-y-2">
+                    <div class="flex justify-between text-xs">
+                      <span class="font-semibold text-secondary">Spin-Up Decrement / Strike</span>
+                      <span class="font-mono font-bold text-accent">-{{ draft().strikeDecMs }} ms</span>
+                    </div>
+                    <input type="range" min="0" max="30" step="1" [ngModel]="draft().strikeDecMs" (ngModelChange)="patchDraft({ strikeDecMs: +$event })" class="settings-range" />
+                  </label>
+
+                  <label class="settings-nested-row p-3 rounded-xl block space-y-2">
+                    <div class="flex justify-between text-xs">
+                      <span class="font-semibold text-secondary">Minimum Gap Floor</span>
+                      <span class="font-mono font-bold text-primary">{{ draft().minStrikeDelayMs }} ms</span>
+                    </div>
+                    <input type="range" min="15" max="100" step="1" [ngModel]="draft().minStrikeDelayMs" (ngModelChange)="patchDraft({ minStrikeDelayMs: +$event })" class="settings-range" />
+                  </label>
+
+                  <label class="settings-nested-row p-3 rounded-xl block space-y-2">
+                    <div class="flex justify-between text-xs">
+                      <span class="font-semibold text-secondary">Strikes / Burst</span>
+                      <span class="font-mono font-bold text-primary">{{ draft().strikesPerBurst }}</span>
+                    </div>
+                    <input type="range" min="1" max="15" step="1" [ngModel]="draft().strikesPerBurst" (ngModelChange)="patchDraft({ strikesPerBurst: +$event })" class="settings-range" />
+                  </label>
+
+                  <label class="settings-nested-row p-3 rounded-xl block space-y-2">
+                    <div class="flex justify-between text-xs">
+                      <span class="font-semibold text-secondary">Bursts / Ring</span>
+                      <span class="font-mono font-bold text-primary">{{ draft().burstCount }}</span>
+                    </div>
+                    <input type="range" min="1" max="4" step="1" [ngModel]="draft().burstCount" (ngModelChange)="patchDraft({ burstCount: +$event })" class="settings-range" />
+                  </label>
+
+                  <label class="settings-nested-row p-3 rounded-xl block space-y-2">
+                    <div class="flex justify-between text-xs">
+                      <span class="font-semibold text-secondary">Pause Between Bursts</span>
+                      <span class="font-mono font-bold text-primary">{{ draft().burstPauseMs }} ms</span>
+                    </div>
+                    <input type="range" min="150" max="1500" step="50" [ngModel]="draft().burstPauseMs" (ngModelChange)="patchDraft({ burstPauseMs: +$event })" class="settings-range" />
+                  </label>
+
+                  <label class="settings-nested-row p-3 rounded-xl block space-y-2">
+                    <div class="flex justify-between text-xs">
+                      <span class="font-semibold text-secondary">Spin-Down Coast Strikes</span>
+                      <span class="font-mono font-bold text-primary">{{ draft().spinDownStrikes }} (+{{ draft().spinDownIncMs }}ms)</span>
+                    </div>
+                    <input type="range" min="0" max="4" step="1" [ngModel]="draft().spinDownStrikes" (ngModelChange)="patchDraft({ spinDownStrikes: +$event })" class="settings-range" />
+                  </label>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
+                  <button type="button" (click)="resetDraftFromLive()" class="btn-metal px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer">
+                    Discard
+                  </button>
+                  <button type="button" (click)="saveAllConfig(false)" [disabled]="doorbell.saving()" class="btn-metal px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer disabled:opacity-50">
+                    Save Config
+                  </button>
+                  <button type="button" (click)="saveAllConfig(true)" [disabled]="doorbell.saving()" class="btn-brand-cta px-4 py-2 rounded-lg text-xs font-extrabold cursor-pointer disabled:opacity-50">
+                    Save &amp; Test Strike
+                  </button>
                 </div>
               </div>
             }
           </div>
-        }
-      </section>
-    </div>
+
+          <!-- Panel: Quiet Hours -->
+          <div class="bg-card settings-card rounded-xl overflow-hidden" [class.settings-card--open]="isOpen('quiet')">
+            <button
+              type="button"
+              (click)="togglePanel('quiet')"
+              [attr.aria-expanded]="isOpen('quiet')"
+              class="settings-accordion-trigger w-full px-3.5 py-3 sm:px-4 sm:py-3.5 text-left flex items-center justify-between gap-3 select-none cursor-pointer"
+            >
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="settings-icon-badge p-2 rounded-xl shrink-0">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                  </svg>
+                </div>
+                <div class="min-w-0">
+                  <h2 class="text-sm sm:text-[15px] font-extrabold text-primary tracking-tight leading-tight">
+                    Quiet Hours Schedule
+                  </h2>
+                  <p class="text-xs text-secondary truncate mt-0.5">
+                    {{ draft().quietHoursEnabled ? 'Active ' + formatTimeInput(draft().quietStartHour, draft().quietStartMinute) + ' to ' + formatTimeInput(draft().quietEndHour, draft().quietEndMinute) : 'Disabled — bell rings at all hours' }}
+                  </p>
+                </div>
+              </div>
+              <svg
+                width="16"
+                height="16"
+                class="transition-transform duration-300 shrink-0"
+                [class.rotate-180]="isOpen('quiet')"
+                [class.text-accent]="isOpen('quiet')"
+                [class.text-secondary]="!isOpen('quiet')"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                aria-hidden="true"
+              >
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+
+            @if (isOpen('quiet')) {
+              <div class="px-3.5 pb-4 pt-3 sm:px-4 space-y-3.5 border-t border-[var(--border-subtle)]">
+                <div class="settings-nested-row p-3 rounded-xl flex items-center justify-between gap-3">
+                  <div>
+                    <div class="text-xs sm:text-sm font-bold text-primary">Enable Quiet Hours</div>
+                    <p class="text-[11px] text-secondary">
+                      Suppresses physical strikes overnight while still logging ring history.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    [attr.aria-checked]="draft().quietHoursEnabled"
+                    (click)="patchDraft({ quietHoursEnabled: !draft().quietHoursEnabled })"
+                    class="settings-switch"
+                  >
+                    <span class="settings-switch-thumb"></span>
+                  </button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <label class="block space-y-1">
+                    <span class="block text-[11px] font-bold uppercase tracking-wider text-secondary">Start (Local)</span>
+                    <input
+                      type="time"
+                      [ngModel]="formatTimeInput(draft().quietStartHour, draft().quietStartMinute)"
+                      (ngModelChange)="setQuietTime('start', $event)"
+                      class="settings-nested-input w-full rounded-lg px-3 py-2 font-mono text-xs"
+                    />
+                  </label>
+                  <label class="block space-y-1">
+                    <span class="block text-[11px] font-bold uppercase tracking-wider text-secondary">End (Local)</span>
+                    <input
+                      type="time"
+                      [ngModel]="formatTimeInput(draft().quietEndHour, draft().quietEndMinute)"
+                      (ngModelChange)="setQuietTime('end', $event)"
+                      class="settings-nested-input w-full rounded-lg px-3 py-2 font-mono text-xs"
+                    />
+                  </label>
+                  <label class="block space-y-1">
+                    <span class="block text-[11px] font-bold uppercase tracking-wider text-secondary">Timezone</span>
+                    <select
+                      [ngModel]="draft().utcOffsetMin"
+                      (ngModelChange)="patchDraft({ utcOffsetMin: +$event })"
+                      class="settings-nested-input w-full rounded-lg px-2.5 py-2 text-xs"
+                    >
+                      @for (tz of timezonePresets; track tz.label) {
+                        <option [ngValue]="tz.offsetMin">{{ tz.label }}</option>
+                      }
+                    </select>
+                  </label>
+                </div>
+
+                <div class="flex justify-end pt-1">
+                  <button type="button" (click)="saveAllConfig(false)" [disabled]="doorbell.saving()" class="btn-brand-cta px-4 py-2 rounded-lg text-xs font-extrabold cursor-pointer disabled:opacity-50">
+                    Save Quiet Hours
+                  </button>
+                </div>
+              </div>
+            }
+          </div>
+        </section>
+
+        <!-- GROUP 3: NETWORK, HISTORY & FIRMWARE -->
+        <section aria-label="Network, History and Firmware" class="space-y-2.5">
+          <p class="text-[11px] font-extrabold uppercase tracking-widest text-accent px-1">
+            Network, Logs &amp; Firmware
+          </p>
+
+          <!-- Panel: Sensor & Local UDP -->
+          <div class="bg-card settings-card rounded-xl overflow-hidden" [class.settings-card--open]="isOpen('network')">
+            <button
+              type="button"
+              (click)="togglePanel('network')"
+              [attr.aria-expanded]="isOpen('network')"
+              class="settings-accordion-trigger w-full px-3.5 py-3 sm:px-4 sm:py-3.5 text-left flex items-center justify-between gap-3 select-none cursor-pointer"
+            >
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="settings-icon-badge p-2 rounded-xl shrink-0">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="2" y="2" width="20" height="8" rx="2" />
+                    <rect x="2" y="14" width="20" height="8" rx="2" />
+                    <line x1="6" y1="6" x2="6.01" y2="6" />
+                    <line x1="6" y1="18" x2="6.01" y2="18" />
+                  </svg>
+                </div>
+                <div class="min-w-0">
+                  <h2 class="text-sm sm:text-[15px] font-extrabold text-primary tracking-tight leading-tight">
+                    Sensor &amp; Local LAN UDP
+                  </h2>
+                  <p class="text-xs text-secondary truncate mt-0.5 font-mono">
+                    {{ draft().strikerIp }}:{{ draft().udpPort }} &bull; {{ draft().udpRetries }} retries &times; {{ draft().udpAckTimeoutMs }}ms
+                  </p>
+                </div>
+              </div>
+              <svg
+                width="16"
+                height="16"
+                class="transition-transform duration-300 shrink-0"
+                [class.rotate-180]="isOpen('network')"
+                [class.text-accent]="isOpen('network')"
+                [class.text-secondary]="!isOpen('network')"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                aria-hidden="true"
+              >
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+
+            @if (isOpen('network')) {
+              <div class="px-3.5 pb-4 pt-3 sm:px-4 space-y-3.5 border-t border-[var(--border-subtle)]">
+                @if (doorbell.strikerStatus()?.ip; as liveIp) {
+                  @if (liveIp !== draft().strikerIp) {
+                    <div class="settings-banner-warning p-3 rounded-xl flex items-center justify-between gap-2 text-xs">
+                      <span>Striker is currently reporting LAN IP <code class="font-mono font-bold">{{ liveIp }}</code></span>
+                      <button type="button" (click)="patchDraft({ strikerIp: liveIp })" class="btn-metal px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer">
+                        Sync IP
+                      </button>
+                    </div>
+                  }
+                }
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label class="block space-y-1">
+                    <span class="block text-[11px] font-bold uppercase tracking-wider text-secondary">Striker LAN IP</span>
+                    <input type="text" [ngModel]="draft().strikerIp" (ngModelChange)="patchDraft({ strikerIp: $event })" class="settings-nested-input w-full rounded-lg px-3 py-2 font-mono text-xs" />
+                  </label>
+                  <label class="block space-y-1">
+                    <span class="block text-[11px] font-bold uppercase tracking-wider text-secondary">UDP Port</span>
+                    <input type="number" min="1024" max="65535" [ngModel]="draft().udpPort" (ngModelChange)="patchDraft({ udpPort: +$event })" class="settings-nested-input w-full rounded-lg px-3 py-2 font-mono text-xs" />
+                  </label>
+                  <label class="block space-y-1">
+                    <span class="block text-[11px] font-bold uppercase tracking-wider text-secondary">UDP Retries</span>
+                    <input type="number" min="1" max="15" [ngModel]="draft().udpRetries" (ngModelChange)="patchDraft({ udpRetries: +$event })" class="settings-nested-input w-full rounded-lg px-3 py-2 font-mono text-xs" />
+                  </label>
+                  <label class="block space-y-1">
+                    <span class="block text-[11px] font-bold uppercase tracking-wider text-secondary">ACK Timeout (ms)</span>
+                    <input type="number" min="20" max="500" [ngModel]="draft().udpAckTimeoutMs" (ngModelChange)="patchDraft({ udpAckTimeoutMs: +$event })" class="settings-nested-input w-full rounded-lg px-3 py-2 font-mono text-xs" />
+                  </label>
+                  <label class="block space-y-1">
+                    <span class="block text-[11px] font-bold uppercase tracking-wider text-secondary">AC Zero-Cross Reset (ms)</span>
+                    <input type="number" min="100" max="5000" [ngModel]="draft().ringResetMs" (ngModelChange)="patchDraft({ ringResetMs: +$event })" class="settings-nested-input w-full rounded-lg px-3 py-2 font-mono text-xs" />
+                  </label>
+                  <div class="settings-nested-row p-2.5 rounded-lg flex items-center justify-between gap-2 self-end">
+                    <span class="text-xs font-semibold text-primary">Test ring on sensor boot</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      [attr.aria-checked]="draft().startupTestRing"
+                      (click)="patchDraft({ startupTestRing: !draft().startupTestRing })"
+                      class="settings-switch"
+                    >
+                      <span class="settings-switch-thumb"></span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="flex justify-end pt-1">
+                  <button type="button" (click)="saveAllConfig(false)" [disabled]="doorbell.saving()" class="btn-brand-cta px-4 py-2 rounded-lg text-xs font-extrabold cursor-pointer disabled:opacity-50">
+                    Save Network Settings
+                  </button>
+                </div>
+              </div>
+            }
+          </div>
+
+          <!-- Panel: Ring History -->
+          <div class="bg-card settings-card rounded-xl overflow-hidden" [class.settings-card--open]="isOpen('history')">
+            <button
+              type="button"
+              (click)="togglePanel('history')"
+              [attr.aria-expanded]="isOpen('history')"
+              class="settings-accordion-trigger w-full px-3.5 py-3 sm:px-4 sm:py-3.5 text-left flex items-center justify-between gap-3 select-none cursor-pointer"
+            >
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="settings-icon-badge p-2 rounded-xl shrink-0">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" />
+                    <polyline points="12 6 12 12 16 14" />
+                  </svg>
+                </div>
+                <div class="min-w-0">
+                  <h2 class="text-sm sm:text-[15px] font-extrabold text-primary tracking-tight leading-tight">
+                    Ring History
+                  </h2>
+                  <p class="text-xs text-secondary truncate mt-0.5">
+                    {{ doorbell.ringEvents().length }} recent event(s) logged
+                  </p>
+                </div>
+              </div>
+              <svg
+                width="16"
+                height="16"
+                class="transition-transform duration-300 shrink-0"
+                [class.rotate-180]="isOpen('history')"
+                [class.text-accent]="isOpen('history')"
+                [class.text-secondary]="!isOpen('history')"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                aria-hidden="true"
+              >
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+
+            @if (isOpen('history')) {
+              <div class="px-3.5 pb-4 pt-3 sm:px-4 space-y-2.5 border-t border-[var(--border-subtle)]">
+                @if (doorbell.ringEvents().length === 0) {
+                  <p class="text-xs text-secondary italic p-3 bg-input rounded-xl">
+                    No ring events recorded yet.
+                  </p>
+                } @else {
+                  <div class="flex justify-end">
+                    <button type="button" (click)="doorbell.clearRingHistory()" class="btn-danger-soft px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer">
+                      Clear History
+                    </button>
+                  </div>
+                  <div class="space-y-2">
+                    @for (ev of doorbell.ringEvents(); track ev.id) {
+                      <div class="settings-nested-row p-2.5 px-3 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div class="flex items-center gap-2">
+                          <span
+                            class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border"
+                            [class.status-pill-warning]="ev.source === 'doorbell'"
+                            [class.status-pill-info]="ev.source === 'remote_test'"
+                            [class.status-pill-danger]="!ev.acked"
+                          >
+                            {{ ev.source }}
+                          </span>
+                          <span class="font-mono text-primary">{{ formatTime(ev.timestamp) }}</span>
+                        </div>
+                        <span
+                          class="px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                          [class.status-pill-info]="!!ev.suppressedReason"
+                          [class.status-pill-success]="!ev.suppressedReason && ev.acked"
+                          [class.status-pill-danger]="!ev.suppressedReason && !ev.acked"
+                        >
+                          @if (ev.suppressedReason) {
+                            Suppressed ({{ ev.suppressedReason }})
+                          } @else if (ev.acked) {
+                            Struck
+                          } @else {
+                            No ACK ({{ ev.attempts }}x)
+                          }
+                        </span>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
+
+          <!-- Panel: Multi-File Firmware OTA -->
+          <div class="bg-card settings-card rounded-xl overflow-hidden" [class.settings-card--open]="isOpen('ota')">
+            <button
+              type="button"
+              (click)="togglePanel('ota')"
+              [attr.aria-expanded]="isOpen('ota')"
+              class="settings-accordion-trigger w-full px-3.5 py-3 sm:px-4 sm:py-3.5 text-left flex items-center justify-between gap-3 select-none cursor-pointer"
+            >
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="settings-icon-badge p-2 rounded-xl shrink-0">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                </div>
+                <div class="min-w-0">
+                  <h2 class="text-sm sm:text-[15px] font-extrabold text-primary tracking-tight leading-tight">
+                    Multi-File Firmware OTA
+                  </h2>
+                  <p class="text-xs text-secondary truncate mt-0.5 font-mono">
+                    Striker v{{ ota.strikerCurrent()?.version ?? 0 }} &bull; Sensor v{{ ota.sensorCurrent()?.version ?? 0 }}
+                  </p>
+                </div>
+              </div>
+              <svg
+                width="16"
+                height="16"
+                class="transition-transform duration-300 shrink-0"
+                [class.rotate-180]="isOpen('ota')"
+                [class.text-accent]="isOpen('ota')"
+                [class.text-secondary]="!isOpen('ota')"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                aria-hidden="true"
+              >
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+
+            @if (isOpen('ota')) {
+              <div class="px-3.5 pb-4 pt-3 sm:px-4 space-y-3.5 border-t border-[var(--border-subtle)]">
+                <p class="text-xs text-secondary">
+                  Select one or more runtime modules (<code class="font-mono text-primary">main.py</code>,
+                  <code class="font-mono text-primary">striker_node.py</code>,
+                  <code class="font-mono text-primary">sensor_node.py</code>,
+                  <code class="font-mono text-primary">cloud_sync.py</code>,
+                  <code class="font-mono text-primary">ota_multi.py</code>). SHA-256 &amp; compile-verified with automatic boot-guard rollback.
+                </p>
+
+                @if (ota.errorMessage()) {
+                  <div role="alert" class="settings-banner-danger p-3 rounded-xl text-xs font-medium">
+                    {{ ota.errorMessage() }}
+                  </div>
+                }
+                @if (ota.statusMessage()) {
+                  <div class="settings-banner-success p-3 rounded-xl text-xs font-medium">
+                    {{ ota.statusMessage() }}
+                  </div>
+                }
+
+                <div class="flex flex-wrap items-center gap-2.5">
+                  <select
+                    [ngModel]="otaTarget()"
+                    (ngModelChange)="otaTarget.set($event)"
+                    class="settings-nested-input rounded-lg px-3 py-2 text-xs"
+                  >
+                    <option value="both">Both Nodes (Striker + Sensor)</option>
+                    <option value="striker">Striker Node Only</option>
+                    <option value="sensor">Sensor Node Only</option>
+                  </select>
+
+                  <label class="btn-metal px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer inline-flex items-center">
+                    <span>Select .py Files</span>
+                    <input type="file" accept=".py" multiple (change)="onOtaFilesSelected($event)" class="hidden" />
+                  </label>
+
+                  <button
+                    type="button"
+                    (click)="deployStagedOta()"
+                    [disabled]="ota.uploading() || stagedOtaFiles().length === 0"
+                    class="btn-brand-cta px-4 py-2 rounded-lg text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                  >
+                    {{ ota.uploading() ? 'Uploading…' : 'Push OTA Bundle' }}
+                  </button>
+                </div>
+
+                @if (stagedOtaFiles().length > 0) {
+                  <div class="settings-nested-row rounded-xl p-3 space-y-1.5 text-xs">
+                    <div class="font-bold text-accent">
+                      Staged Bundle ({{ stagedOtaFiles().length }} file(s))
+                    </div>
+                    @for (f of stagedOtaFiles(); track f.filename) {
+                      <div class="flex items-center justify-between font-mono text-[11px] text-primary">
+                        <span>{{ f.filename }}</span>
+                        <span class="text-secondary">{{ f.sizeBytes }} B &bull; {{ f.sha256.slice(0, 10) }}…</span>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
+
+          <!-- Panel: Node Provisioning & Tokens -->
+          <div class="bg-card settings-card rounded-xl overflow-hidden" [class.settings-card--open]="isOpen('provisioning')">
+            <button
+              type="button"
+              (click)="togglePanel('provisioning')"
+              [attr.aria-expanded]="isOpen('provisioning')"
+              class="settings-accordion-trigger w-full px-3.5 py-3 sm:px-4 sm:py-3.5 text-left flex items-center justify-between gap-3 select-none cursor-pointer"
+            >
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="settings-icon-badge p-2 rounded-xl shrink-0">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
+                  </svg>
+                </div>
+                <div class="min-w-0">
+                  <h2 class="text-sm sm:text-[15px] font-extrabold text-primary tracking-tight leading-tight">
+                    Node Provisioning &amp; Captive Portal Tokens
+                  </h2>
+                  <p class="text-xs text-secondary truncate mt-0.5">
+                    Copy <code class="font-mono">wifi.json</code> / <code class="font-mono">settings.json</code> or rotate device tokens
+                  </p>
+                </div>
+              </div>
+              <svg
+                width="16"
+                height="16"
+                class="transition-transform duration-300 shrink-0"
+                [class.rotate-180]="isOpen('provisioning')"
+                [class.text-accent]="isOpen('provisioning')"
+                [class.text-secondary]="!isOpen('provisioning')"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                aria-hidden="true"
+              >
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+
+            @if (isOpen('provisioning') && doorbell.meta()) {
+              <div class="px-3.5 pb-4 pt-3 sm:px-4 grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-[var(--border-subtle)]">
+                @for (role of roles; track role) {
+                  <div class="settings-nested-row rounded-xl p-3.5 space-y-3">
+                    <div class="flex items-center justify-between">
+                      <h3 class="text-xs font-extrabold uppercase tracking-wider text-primary">{{ role }} Node</h3>
+                      <button type="button" (click)="doorbell.regenerateToken(role)" class="btn-danger-soft px-2 py-1 rounded-md text-[10px] font-bold cursor-pointer">
+                        Rotate Token
+                      </button>
+                    </div>
+
+                    <div>
+                      <div class="flex items-center justify-between text-[11px] text-secondary mb-1">
+                        <span class="font-mono">wifi.json</span>
+                        <button type="button" (click)="copyText(doorbell.buildWifiJson(role), role + ' wifi.json')" class="text-accent font-bold hover:underline cursor-pointer">
+                          Copy
+                        </button>
+                      </div>
+                      <pre class="bg-input rounded-lg p-2.5 text-[10px] font-mono text-primary overflow-x-auto">{{ doorbell.buildWifiJson(role) }}</pre>
+                    </div>
+
+                    <div>
+                      <div class="flex items-center justify-between text-[11px] text-secondary mb-1">
+                        <span class="font-mono">settings.json</span>
+                        <button type="button" (click)="copyText(doorbell.buildSettingsJson(role), role + ' settings.json')" class="text-accent font-bold hover:underline cursor-pointer">
+                          Copy
+                        </button>
+                      </div>
+                      <pre class="bg-input rounded-lg p-2.5 text-[10px] font-mono text-primary overflow-x-auto">{{ doorbell.buildSettingsJson(role) }}</pre>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        </section>
+      </div>
+    </main>
   `,
 })
 export class DashboardComponent {
@@ -805,12 +951,13 @@ export class DashboardComponent {
   readonly auth = inject(AuthService);
   readonly doorbell = inject(DoorbellService);
   readonly ota = inject(FirmwareOtaService);
+  readonly theme = inject(ThemeService);
 
   readonly roles: readonly NodeRole[] = ['striker', 'sensor'];
   readonly timezonePresets = TIMEZONE_PRESETS;
 
   readonly draft = signal<DoorbellConfig>({ ...DEFAULT_DOORBELL_CONFIG });
-  readonly showProvisioning = signal(false);
+  readonly openPanels = signal<Set<SettingsPanel>>(new Set(['nodes', 'chime']));
   readonly otaTarget = signal<NodeRole | 'both'>('both');
   readonly stagedOtaFiles = signal<StagedFirmwareFile[]>([]);
 
@@ -856,6 +1003,22 @@ export class DashboardComponent {
     });
   }
 
+  isOpen(panel: SettingsPanel): boolean {
+    return this.openPanels().has(panel);
+  }
+
+  togglePanel(panel: SettingsPanel): void {
+    this.openPanels.update((cur) => {
+      const next = new Set(cur);
+      if (next.has(panel)) {
+        next.delete(panel);
+      } else {
+        next.add(panel);
+      }
+      return next;
+    });
+  }
+
   patchDraft(partial: Partial<DoorbellConfig>): void {
     this.draft.update((cur) => ({ ...cur, ...partial }));
   }
@@ -895,6 +1058,11 @@ export class DashboardComponent {
   formatTime(epochMs: number): string {
     if (!epochMs) return 'Not synced';
     return new Date(epochMs).toLocaleString();
+  }
+
+  formatShortTime(epochMs: number): string {
+    if (!epochMs) return '—';
+    return new Date(epochMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
   formatUptime(sec: number): string {

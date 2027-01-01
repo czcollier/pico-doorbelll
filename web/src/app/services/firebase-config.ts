@@ -7,6 +7,11 @@ export interface DoorbellFirebaseConfig extends FirebaseOptions {
 /**
  * Firebase Web App SDK configuration for the `pico-doorbell` Firebase project
  * (Project Number: 455796405605).
+ *
+ * Keep `authDomain` on `pico-doorbell.firebaseapp.com` so `signInWithPopup`
+ * uses Firebase's default pre-authorized OAuth redirect URI
+ * (`https://pico-doorbell.firebaseapp.com/__/auth/handler`) across
+ * `pico-doorbell.web.app`, `pico-doorbell.firebaseapp.com`, and `localhost`.
  */
 export const PICO_DOORBELL_FIREBASE_CONFIG: Readonly<DoorbellFirebaseConfig> = {
   apiKey: 'AIzaSyB5yVgT0eY02KS3XNY10cN24zKjxUBO3ZE',
@@ -19,24 +24,11 @@ export const PICO_DOORBELL_FIREBASE_CONFIG: Readonly<DoorbellFirebaseConfig> = {
   firestoreDatabaseId: '(default)',
 };
 
-const KNOWN_HOSTING_DOMAINS = new Set([
-  'pico-doorbell.web.app',
-  'pico-doorbell.firebaseapp.com',
-]);
-
 export function isFirebaseConfigPlaceholder(): boolean {
   const key = PICO_DOORBELL_FIREBASE_CONFIG.apiKey ?? '';
   return !key || key.startsWith('REPLACE_WITH_');
 }
 
-export function resolveFirebaseConfig(rawHostname?: string): DoorbellFirebaseConfig {
-  const config: DoorbellFirebaseConfig = { ...PICO_DOORBELL_FIREBASE_CONFIG };
-  const hostname =
-    rawHostname ?? (typeof window !== 'undefined' ? window.location.hostname : '');
-  if (hostname === 'localhost' || hostname === '127.0.0.1') {
-    config.authDomain = `${config.projectId}.firebaseapp.com`;
-  } else if (KNOWN_HOSTING_DOMAINS.has(hostname)) {
-    config.authDomain = hostname;
-  }
-  return config;
+export function resolveFirebaseConfig(): DoorbellFirebaseConfig {
+  return { ...PICO_DOORBELL_FIREBASE_CONFIG };
 }
