@@ -5,17 +5,17 @@ export interface DoorbellFirebaseConfig extends FirebaseOptions {
 }
 
 /**
- * Firebase Web App SDK configuration for the `pico-doorbell` Firebase project.
- * After registering the Web App in Firebase Console (or via `gcloud alpha firebase apps sdk-config`),
- * replace the placeholder values below with your project's actual Web App config.
+ * Firebase Web App SDK configuration for the `pico-doorbell` Firebase project
+ * (Project Number: 455796405605).
  */
 export const PICO_DOORBELL_FIREBASE_CONFIG: Readonly<DoorbellFirebaseConfig> = {
-  projectId: 'pico-doorbell',
-  appId: 'REPLACE_WITH_FIREBASE_APP_ID',
-  apiKey: 'REPLACE_WITH_FIREBASE_API_KEY',
+  apiKey: 'AIzaSyB5yVgT0eY02KS3XNY10cN24zKjxUBO3ZE',
   authDomain: 'pico-doorbell.firebaseapp.com',
+  projectId: 'pico-doorbell',
   storageBucket: 'pico-doorbell.firebasestorage.app',
-  messagingSenderId: 'REPLACE_WITH_MESSAGING_SENDER_ID',
+  messagingSenderId: '455796405605',
+  appId: '1:455796405605:web:9e5f62d712475fd800dd8c',
+  measurementId: 'G-JXSDV19ZJ3',
   firestoreDatabaseId: '(default)',
 };
 
