@@ -1,0 +1,147 @@
+name: CI & Firebase Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+
+jobs:
+  test-and-build:
+    name: Firmware Tests & Angular Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run firmware unit tests & syntax checks
+        run: |
+          python3 -m unittest discover -s tests -v
+          python3 -m py_compile boot.py main.py ota_multi.py cloud_sync.py striker_node.py sensor_node.py
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install Angular console dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Typecheck & build production bundle
+        working-directory: web
+        run: |
+          npm run typecheck
+          npm run build
+
+      - name: Upload built web bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist/pico-doorbell-console/browser
+          retention-days: 3
+
+  deploy-preview:
+    name: Firebase Hosting PR Preview
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: test-and-build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check Firebase service account secret
+        id: check-secret
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PICO_DOORBELL }}
+        run: |
+          if [ -n "$FIREBASE_SA" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping PR preview deploy — add repository secret FIREBASE_SERVICE_ACCOUNT_PICO_DOORBELL to enable automatic Firebase Hosting previews."
+          fi
+
+      - name: Download built web bundle
+        if: steps.check-secret.outputs.configured == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist/pico-doorbell-console/browser
+
+      - name: Deploy PR Preview to Firebase Hosting
+        if: steps.check-secret.outputs.configured == 'true'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PICO_DOORBELL }}
+          projectId: pico-doorbell
+          expires: 7d
+
+  deploy-live:
+    name: Deploy Live to Firebase Hosting & Firestore
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: test-and-build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check Firebase service account secret
+        id: check-secret
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PICO_DOORBELL }}
+        run: |
+          if [ -n "$FIREBASE_SA" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Skipping live deploy — add repository secret FIREBASE_SERVICE_ACCOUNT_PICO_DOORBELL (Firebase Service Account JSON) to enable automatic deploys."
+          fi
+
+      - name: Download built web bundle
+        if: steps.check-secret.outputs.configured == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist/pico-doorbell-console/browser
+
+      - name: Deploy to Firebase Hosting (live)
+        if: steps.check-secret.outputs.configured == 'true'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PICO_DOORBELL }}
+          channelId: live
+          projectId: pico-doorbell
+
+      - name: Deploy Firestore Rules & Indexes
+        if: steps.check-secret.outputs.configured == 'true'
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PICO_DOORBELL }}
+        run: |
+          SA_FILE="$(mktemp)"
+          trap 'rm -f "$SA_FILE"' EXIT
+          printf '%s' "$FIREBASE_SA" > "$SA_FILE"
+          GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE" \
+            npx --yes firebase-tools deploy \
+              --only firestore:rules,firestore:indexes \
+              --project pico-doorbell \
+              --non-interactive
