@@ -8,6 +8,9 @@ striker = True  # True = Striker node (on door), False = Sensor node (at transfo
 
 # Network & pin configuration
 STRIKER_IP = '192.168.86.175'  # Static DHCP IP of Striker Pico
+STRIKER_STRIKE_DELAY_S = 0.05
+STRIKER_STRIKE_DEC_S = 0.002
+STRIKER_STRIKE_CNT = 10
 SENSOR_PIN = 15
 SOLENOID_PIN = 16
 PORT = 5005
@@ -77,14 +80,16 @@ if striker:
     print("Striker node listening on port", PORT)
 
     def ring_chime(n):
+        strike_delay = STRIKER_STRIKE_DELAY_S
         print("Ringing chime...")
         try:
             for _ in range(n):
                 solenoid.value(1)
                 led.toggle()
-                time.sleep(0.03)
+                time.sleep(strike_delay)
                 solenoid.value(0)
-                time.sleep(0.03)
+                time.sleep(strike_delay)
+                strike_delay -= STRIKER_STRIKE_DEC_S
         finally:
             solenoid.value(0)
             led.off()
@@ -126,9 +131,9 @@ if striker:
             if ring_id is not None:
                 last_ring_id = ring_id
 
-            ring_chime(5)
+            ring_chime(STRIKER_STRIKE_CNT)
             time.sleep(0.5)
-            ring_chime(5)
+            ring_chime(STRIKER_STRIKE_CNT)
             time.sleep(0.5)
 
 else:
